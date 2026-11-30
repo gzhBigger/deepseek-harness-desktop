@@ -232,3 +232,33 @@ Status: implemented
 **放弃的方案**：① 在 `githubAction` 的 `finally` 里无条件 `endProgress()` 再等待目录——进度条会消失，但 `busy` 仍锁住，用户还是不能更新别的插件；② 把目录重载改成超时——只是把卡住时间变短，没消除不必要的网络请求。
 
 **证据**：`market-ui.test.ts` 新增「GitHub install ends progress before refreshing and never reloads the catalog」与「opening installed runs the unchecked checks in the background」；全量 `npm test` 692/684/8/0，`typecheck`、`build` 通过。真实 dev 窗口打开已安装页，7 张卡从「未检查」自动变为「已最新/有新版/无法比较」，无需点击。
+
+## 第十批：市场源栏可折叠，所有源完整列出（2026-11-26）
+
+**问题**：用户先说「这个优化一下左侧可折叠」，又说「然后市场源完整显示所有的，选中就使用哪个」。旧左栏把全部源放进一个 `select#source-select`，任何时刻只看得到当前目录，其他源必须展开下拉才知道；左栏固定 236px，不可收起，窄窗口下白占宽度。
+
+**决定**：
+
+- 源列表改成 `role="listbox"` 的 `#source-list`，每个源一个 `button.source-item`：标题一行、域名一行，完整 URL 放在 `title`，当前项用 `aria-selected="true"` 高亮。点选调用 `selectSource(id)`：设置 `sources.selected`，清空 `catalogCategory`/`catalog.entries`/`catalog.total`，再 `void loadCatalog(0)` 重载目录；不再需要 `select` 的 change 事件。
+- 左栏加 `#rail-toggle`（`aria-expanded` / `aria-controls="rail-body"`）。折叠时 `body[data-rail="collapsed"] .app` 第一列从 236px 收到 54px，`.rail-body` 隐藏，只留展开按钮和竖排「市场源」标签；状态写入 `localStorage['dsh-market-rail-collapsed']`，下次打开窗口沿用。
+- 源为空时保留 `p.source-empty`，`#source-count` 显示「N 个」；没有选中项但已有源时，自动使用第一个源，避免窗口打开后明明有源却显示空目录。
+- 界面仍不内置任何源；CSP 与只用 `textContent`/`createElement` 的渲染约定不变。
+
+**放弃的方案**：
+
+- **保留 select，额外做一个「全部源」弹层** — 最强理由是最小改动；但源列表仍不是常驻信息，用户必须多点一次才能看到有哪些源，而且与左栏空间问题无关，放弃。
+- **折叠时把左栏收到 0，工具栏放一个浮动按钮** — 能给目录最多宽度；但按钮浮在内容上、没有稳定的栏位，展开入口和当前源状态都更弱，放弃。
+- **折叠成只显示源首字母的图标列** — 视觉上最省空间；但源标题普遍很长且可能重名，只有首字母无法辨认，仍要靠 tooltip，放弃。
+- **按窗口宽度自动折叠** — 不用用户操作；但用户明确要的是可控的折叠，自动规则会和手动选择打架，且窗口宽度变化时状态不可预测，放弃。
+
+**Consequences**：
+
+- **收益**：所有源一眼可见，点一下即切换；折叠后目录多出 182px 宽度；折叠状态跨窗口打开保留。
+- **代价**：源很多时左栏本身要滚动；列表项是原生 button，键盘可以 Tab/Enter 操作，但没有实现 listbox 的方向键漫游。
+- **行为变化**：已有源但 `selected` 为空时现在会自动选第一个源并加载，旧实现会显示「还没有市场源」；这与「选中就使用哪个」一致，但属于可观察变化。
+- **不影响**：源的增删、缓存、目录解析、安装/卸载、CSP 与 preload 桥契约。
+
+**证据**：
+
+- `market-ui.test.ts` 新增三条静态守卫：左栏有 `rail-toggle`/`rail-body` 且没有 `source-select`/`source-status`；折叠 CSS 把第一列设为 54px 并隐藏 `rail-body`；每个源生成 `button[role=option]`，点击调 `selectSource`，且折叠键写入 `localStorage`。
+- 全量 `npm test`：695 条 / 687 通过 / 8 跳过 / 0 失败；`npm run typecheck`、`npm run build` 通过。未启动真实桌面窗口，手工验收需重启 DSH Desktop 后检查折叠/展开、切换另一个源会重载目录。

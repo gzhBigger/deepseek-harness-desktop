@@ -316,6 +316,7 @@
       grid-template-rows: auto auto minmax(0, 1fr) auto;
       block-size: 100dvh; min-block-size: 0;
     }
+    body[data-rail="collapsed"] .app { grid-template-columns: 54px minmax(0, 1fr); }
     .topbar {
       grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center;
       gap: 20px; padding: 22px 26px 14px; border-block-end: 1px solid var(--line-soft);
@@ -353,10 +354,26 @@
       border-block-end-color: var(--accent); box-shadow: none;
     }
     .rail {
-      grid-column: 1; grid-row: 3; min-block-size: 0; overflow: auto;
+      position: relative; display: flex; flex-direction: column;
+      grid-column: 1; grid-row: 3; min-block-size: 0; overflow: hidden;
       padding: 26px 20px 24px; border-inline-end: 1px solid var(--line-soft);
       background: var(--bg-deep);
-      scrollbar-gutter: stable;
+    }
+    .rail-body { min-block-size: 0; flex: 1 1 auto; overflow: auto; scrollbar-gutter: stable; }
+    .rail-toggle {
+      position: absolute; inset-block-start: 24px; inset-inline-end: 14px; z-index: 1;
+      display: grid; place-items: center; inline-size: 28px; block-size: 28px;
+      padding: 0; border-radius: 50%; font-size: 16px; line-height: 1;
+      color: var(--muted); background: var(--surface); border-color: var(--line-soft);
+    }
+    .rail-toggle:hover:not(:disabled) { color: var(--fg); background: var(--surface-2); border-color: var(--line); }
+    .rail-collapsed-label { display: none; }
+    body[data-rail="collapsed"] .rail { padding: 22px 0; align-items: center; }
+    body[data-rail="collapsed"] .rail-toggle { position: static; margin: 0 auto; }
+    body[data-rail="collapsed"] .rail-body { display: none; }
+    body[data-rail="collapsed"] .rail-collapsed-label {
+      display: block; margin-block-start: 14px; color: var(--faint);
+      font: 600 10px/1 var(--mono); letter-spacing: .18em; writing-mode: vertical-rl;
     }
     .rail-heading h2 { margin: 7px 0 4px; font-size: 17px; letter-spacing: -.01em; }
     .rail-heading p { margin: 0 0 22px; color: var(--muted); font-size: var(--t-sm); line-height: 1.65; }
@@ -364,9 +381,29 @@
       display: flex; flex-direction: column; align-items: stretch; gap: 11px;
       padding: 0; margin: 0;
     }
-    #sourceRow .sort { display: flex; flex-direction: column; align-items: stretch; gap: 6px; font-size: var(--t-xs); color: var(--faint); }
-    #sourceRow select { inline-size: 100%; min-block-size: 36px; }
-    .source-status { color: var(--muted); font-size: var(--t-xs); line-height: 1.45; }
+    .source-list-head {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      color: var(--faint); font-size: var(--t-xs);
+    }
+    .source-count { color: var(--faint); font: 10px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+    .source-list { display: flex; flex-direction: column; gap: 4px; }
+    .source-item {
+      display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+      inline-size: 100%; padding: 8px 10px; text-align: start;
+      color: var(--fg-2); background: transparent; border-color: transparent;
+    }
+    .source-item:hover:not(:disabled) { color: var(--fg); background: var(--surface); border-color: var(--line-soft); }
+    .source-item[aria-selected="true"] {
+      color: var(--fg); background: var(--surface-2); border-color: var(--accent);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .source-item-title { font-size: var(--t-sm); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+    .source-item-url { color: var(--faint); font: 10.5px/1.4 var(--mono); overflow-wrap: anywhere; word-break: break-all; }
+    .source-item[aria-selected="true"] .source-item-url { color: var(--muted); }
+    .source-empty {
+      margin: 0; padding: 10px; color: var(--muted); font-size: var(--t-sm); line-height: 1.5;
+      border: 1px dashed var(--line-soft); border-radius: var(--r-sm);
+    }
     .rail-actions { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
     .rail-actions #source-add { grid-column: 1 / -1; }
     .rail-actions button { inline-size: 100%; }
@@ -529,29 +566,34 @@
   </nav>
 
   <aside class="rail market-only" aria-label="市场源管理">
-    <div class="rail-heading">
-      <span class="eyebrow">SOURCE</span>
-      <h2>市场源</h2>
-      <p>添加官方 format 1 索引，或带 Star / 下载量的富目录。</p>
-    </div>
-
-    <!-- 市场源：用户添加的官方格式 index；没有内置源。源与解析结果都缓存在 profile 下，
-         打开窗口先显示缓存，再在后台刷新。 -->
-    <div class="toolbar" id="sourceRow">
-      <label class="sort">当前目录
-        <select id="source-select" aria-label="市场源"></select>
-      </label>
-      <span id="source-status" class="source-status"></span>
-      <div class="rail-actions">
-        <button id="source-add" class="primary">添加市场源…</button>
-        <button id="source-remove" class="ghost">移除</button>
-        <button id="source-refresh" class="ghost">刷新</button>
+    <button id="rail-toggle" class="rail-toggle" type="button" aria-expanded="true" aria-controls="rail-body" aria-label="收起市场源" title="收起市场源">‹</button>
+    <span class="rail-collapsed-label" aria-hidden="true">市场源</span>
+    <div class="rail-body" id="rail-body">
+      <div class="rail-heading">
+        <span class="eyebrow">SOURCE</span>
+        <h2>市场源</h2>
+        <p>添加官方 format 1 索引，或带 Star / 下载量的富目录。</p>
       </div>
-    </div>
 
-    <div class="rail-note">
-      <span class="rail-dot" aria-hidden="true"></span>
-      Star / 下载量来自目录快照，不会逐仓库请求 GitHub。
+      <!-- 市场源：用户添加的官方格式 index；没有内置源。源与解析结果都缓存在 profile 下，
+           打开窗口先显示缓存，再在后台刷新。完整列出所有源，点选即切换。 -->
+      <div class="toolbar" id="sourceRow">
+        <div class="source-list-head">
+          <span>所有市场源</span>
+          <span id="source-count" class="source-count"></span>
+        </div>
+        <div id="source-list" class="source-list" role="listbox" aria-label="市场源"></div>
+        <div class="rail-actions">
+          <button id="source-add" class="primary">添加市场源…</button>
+          <button id="source-remove" class="ghost">移除</button>
+          <button id="source-refresh" class="ghost">刷新</button>
+        </div>
+      </div>
+
+      <div class="rail-note">
+        <span class="rail-dot" aria-hidden="true"></span>
+        Star / 下载量来自目录快照，不会逐仓库请求 GitHub。
+      </div>
     </div>
   </aside>
 
@@ -875,37 +917,63 @@
       return (sources.items || []).find(source => source.id === sources.selected) || null
     }
 
+    function sourceHost(url) {
+      try { return new URL(url).host || url } catch { return url }
+    }
+
+    function selectSource(id) {
+      if (id === '' || id === sources.selected) return
+      sources.selected = id
+      renderSources()
+      catalogCategory = ''
+      catalog.entries = []
+      catalog.total = 0
+      void loadCatalog(0)
+    }
+
     function renderSources() {
-      const select = el('source-select')
-      select.replaceChildren()
-      for (const source of sources.items || []) {
-        const option = document.createElement('option')
-        option.value = source.id
-        option.textContent = source.title + '（自定义）'
-        select.append(option)
+      const host = el('source-list')
+      host.replaceChildren()
+      const items = sources.items || []
+      el('source-count').textContent = items.length === 0 ? '' : String(items.length) + ' 个'
+      let current = selectedSource()
+      if (current === null && items.length > 0) {
+        sources.selected = items[0].id
+        current = items[0]
       }
-      const current = selectedSource()
       if (current === null) {
-        const option = document.createElement('option')
-        option.value = ''
-        option.textContent = '还没有市场源'
-        select.append(option)
-        select.value = ''
+        const empty = document.createElement('p')
+        empty.className = 'source-empty'
+        empty.textContent = '还没有市场源'
+        host.append(empty)
         sourceName = '插件目录'
         el('source-remove').disabled = true
         el('source-remove').title = '还没有市场源'
         el('source-refresh').disabled = true
-        el('source-status').textContent = '未添加'
-        el('source-status').title = ''
         return
       }
-      select.value = current.id
-      sourceName = current.title
+      for (const source of items) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'source-item'
+        button.dataset.sourceId = source.id
+        button.setAttribute('role', 'option')
+        button.setAttribute('aria-selected', source.id === current.id ? 'true' : 'false')
+        button.title = source.url || source.title
+        const title = document.createElement('span')
+        title.className = 'source-item-title'
+        title.textContent = source.title || source.id
+        const url = document.createElement('span')
+        url.className = 'source-item-url'
+        url.textContent = sourceHost(source.url || '')
+        button.append(title, url)
+        button.addEventListener('click', () => selectSource(source.id))
+        host.append(button)
+      }
+      sourceName = current.title || current.id
       el('source-remove').disabled = false
       el('source-remove').title = '移除这个市场源（不会卸载已安装插件）'
       el('source-refresh').disabled = false
-      el('source-status').textContent = '官方格式索引'
-      el('source-status').title = current.url || ''
     }
 
     async function loadSources() {
@@ -1683,21 +1751,7 @@
       if (selectedSource() === null) return
       void loadCatalog(catalog.page || 0, true)
     })
-    el('source-select').addEventListener('change', () => {
-      const next = el('source-select').value
-      if (next === '') {
-        sources.selected = ''
-        renderSources()
-        showNoSources()
-        return
-      }
-      sources.selected = next
-      renderSources()
-      catalogCategory = ''
-      catalog.entries = []
-      catalog.total = 0
-      void loadCatalog(0)
-    })
+    // 源列表的每个按钮自己调用 selectSource(); 这里不再需要 select 的 change 监听。
     el('source-add').addEventListener('click', () => {
       el('source-url').value = ''
       el('source-error').hidden = true
@@ -1782,6 +1836,30 @@
       const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
       try { localStorage.setItem('dsh-ui-theme', next) } catch {}
       applyTheme(next)
+    })
+
+    const RAIL_STORAGE_KEY = 'dsh-market-rail-collapsed'
+
+    function readRailCollapsed() {
+      try { return localStorage.getItem(RAIL_STORAGE_KEY) === '1' } catch { return false }
+    }
+
+    function applyRailCollapsed(collapsed, persist) {
+      document.body.dataset.rail = collapsed ? 'collapsed' : 'expanded'
+      el('rail-body').hidden = collapsed
+      el('rail-toggle').textContent = collapsed ? '›' : '‹'
+      const label = collapsed ? '展开市场源' : '收起市场源'
+      el('rail-toggle').title = label
+      el('rail-toggle').setAttribute('aria-label', label)
+      el('rail-toggle').setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+      if (persist === true) {
+        try { localStorage.setItem(RAIL_STORAGE_KEY, collapsed ? '1' : '0') } catch {}
+      }
+    }
+
+    applyRailCollapsed(readRailCollapsed(), false)
+    el('rail-toggle').addEventListener('click', () => {
+      applyRailCollapsed(document.body.dataset.rail !== 'collapsed', true)
     })
 
     void (async () => {

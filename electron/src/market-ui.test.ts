@@ -67,6 +67,46 @@ test('the market chrome is switched as blocks, so a view never keeps another vie
   assert.ok(blocks.length >= 4, `expected the toolbar, chips, status and skipped blocks marked: found ${String(blocks.length)}`)
 })
 
+test('the source rail collapses and lists every source instead of hiding them in a select', () => {
+  assert.match(markup, /id="rail-toggle"[^>]*aria-expanded="true"[^>]*aria-controls="rail-body"/u)
+  assert.match(markup, /id="rail-body"/u)
+  assert.match(markup, /id="rail-toggle"[^>]*aria-label="收起市场源"/u)
+  assert.match(markup, /id="source-list"[^>]*role="listbox"/u)
+  assert.doesNotMatch(markup, /id="source-select"/u, 'the rail must not hide every source but one in a select')
+  assert.doesNotMatch(markup, /id="source-status"/u)
+  assert.match(page, /body\[data-rail="collapsed"\] \.app\s*\{\s*grid-template-columns:\s*54px/u, 'collapsing must give the workspace the freed width')
+  assert.match(page, /body\[data-rail="collapsed"\] \.rail-body\s*\{\s*display:\s*none/u)
+  assert.match(page, /body\[data-rail="collapsed"\] \.rail-collapsed-label/u)
+})
+
+test('every source is its own button, and clicking one switches the catalog', () => {
+  const selectStart = script.indexOf('function selectSource')
+  const renderStart = script.indexOf('function renderSources', selectStart)
+  assert.ok(selectStart !== -1 && renderStart > selectStart)
+  const select = script.slice(selectStart, renderStart)
+  assert.match(select, /sources\.selected = id/u)
+  assert.match(select, /void loadCatalog\(0\)/u)
+
+  const renderEnd = script.indexOf('async function loadSources', renderStart)
+  assert.ok(renderEnd > renderStart)
+  const render = script.slice(renderStart, renderEnd)
+  assert.match(render, /el\('source-count'\)\.textContent/u)
+  assert.match(render, /button\.dataset\.sourceId = source\.id/u)
+  assert.match(render, /button\.setAttribute\('role', 'option'\)/u)
+  assert.match(render, /button\.setAttribute\('aria-selected'/u)
+  assert.match(render, /button\.addEventListener\('click', \(\) => selectSource\(source\.id\)\)/u)
+  assert.match(render, /source-item-url/u)
+  assert.match(render, /source-empty/u)
+})
+
+test('the rail collapse state is remembered', () => {
+  assert.match(script, /const RAIL_STORAGE_KEY = 'dsh-market-rail-collapsed'/u)
+  assert.match(script, /function readRailCollapsed\(\)/u)
+  assert.match(script, /function applyRailCollapsed\(collapsed, persist\)/u)
+  assert.match(script, /localStorage\.setItem\(RAIL_STORAGE_KEY/u)
+  assert.match(script, /applyRailCollapsed\(readRailCollapsed\(\), false\)/u)
+})
+
 test('installed updates are checked per card, not by marking every card while one request runs', () => {
   assert.match(script, /async function checkOne\(/u)
   assert.match(script, /api\.checkUpdate\(/u)
