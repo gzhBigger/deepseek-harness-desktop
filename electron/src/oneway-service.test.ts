@@ -61,6 +61,7 @@ const USAGE_HTML = [
   '<p class="text-sm text-slate-500">姓名：张三</p>',
   '<code class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-mono break-all">sk-oneway-abcdef</code>',
   statSection('Token 用量', [['近 5 小时', '1.25M'], ['今日', '3,411'], ['本周', '76.70M'], ['本月', '不限'], ['本年', '103.1K']]),
+  statSection('费用（元）', [['近 5 小时', '41.74'], ['今日', '41.74'], ['本周', '165.83'], ['本月', '138.38'], ['本年', '5,220.55']]),
   statSection('请求次数', [['近 5 小时', '120'], ['今日', '456'], ['本周', '7,890'], ['本月', '—'], ['本年', '12.0K']]),
   statSection('使用时长', [['近 5 小时', '49.3分钟'], ['今日', '3.5小时'], ['本周', '1.2天'], ['本月', ''], ['本年', '']]),
   CHANNEL_TABLE,
@@ -322,7 +323,7 @@ test('parseMagnitude expands the dashboard abbreviations and treats placeholders
   assert.equal(parseMagnitude(null), null)
 })
 
-test('parseUsage reads the user, API key and the three stat groups', () => {
+test('parseUsage reads the user, API key and the four stat groups', () => {
   const document = parseUsage(USAGE_HTML, 'https://oneway.test/')
   assert.equal(document.user, '张三')
   assert.equal(document.apiKey, 'sk-oneway-abcdef')
@@ -334,6 +335,7 @@ test('parseUsage reads the user, API key and the three stat groups', () => {
   assert.equal(document.tokens.month, null)
   assert.equal(Math.round(document.tokens.year ?? -1), 103_100)
 
+  assert.deepEqual(document.cost, { h5: 41.74, today: 41.74, week: 165.83, month: 138.38, year: 5220.55 })
   assert.deepEqual(document.requests, { h5: 120, today: 456, week: 7890, month: null, year: 12_000 })
   assert.deepEqual(document.duration, { h5: 49.3, today: 3.5, week: 1.2, month: null, year: null })
 })
@@ -496,6 +498,7 @@ test('snapshot without a session is an empty, signed-out snapshot', async () => 
   assert.equal(snapshot.fetchedAt, undefined)
   assert.equal(snapshot.user, undefined)
   assert.deepEqual(snapshot.tokens, {})
+  assert.deepEqual(snapshot.cost, {})
   assert.deepEqual(snapshot.channels, [])
   assert.deepEqual(snapshot.models, [])
   assert.deepEqual(snapshot.hourly, [])

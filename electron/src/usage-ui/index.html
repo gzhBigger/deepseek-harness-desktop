@@ -113,6 +113,16 @@
     .metric[data-window="week"] .bar > span { background: var(--week); }
     #weekRefHint { margin: -4px 0 0; min-height: 18px; }
 
+    /* ── fees (the gateway's five periods) ─────────────────────────────── */
+    .costs { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--panel); }
+    .costs-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .costs-head h3 { margin: 0; }
+    .costs-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .cost { display: flex; flex-direction: column; gap: 3px; min-width: 0; border-radius: 8px; padding: 7px 10px; background: color-mix(in srgb, var(--fg) 4%, transparent); }
+    .cost-label { color: var(--muted); font-size: 11.5px; }
+    .cost-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .cost[data-window="week"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+
     .login-prompt {
       display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
       border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--panel);
@@ -253,6 +263,7 @@
 
     @media (max-width: 760px) {
       .cards { grid-template-columns: 1fr; }
+      .costs-grid { grid-template-columns: repeat(2, 1fr); }
       .trend { grid-template-columns: 1fr; }
     }
   </style>
@@ -329,6 +340,20 @@
           <span id="metricWeekPct">—</span>
         </div>
       </article>
+    </section>
+
+    <section class="costs" id="costsBox" aria-label="费用统计（元）" hidden>
+      <div class="costs-head">
+        <h3>费用（元）</h3>
+        <span class="muted">仅统计已配置单价的模型</span>
+      </div>
+      <div class="costs-grid">
+        <div class="cost" data-window="h5"><span class="cost-label">近 5 小时</span><span class="cost-value" id="costH5">—</span></div>
+        <div class="cost" data-window="today"><span class="cost-label">今日</span><span class="cost-value" id="costToday">—</span></div>
+        <div class="cost" data-window="week"><span class="cost-label">本周</span><span class="cost-value" id="costWeek">—</span></div>
+        <div class="cost" data-window="month"><span class="cost-label">本月</span><span class="cost-value" id="costMonth">—</span></div>
+        <div class="cost" data-window="year"><span class="cost-label">本年</span><span class="cost-value" id="costYear">—</span></div>
+      </div>
     </section>
     <p class="muted" id="weekRefHint">占比以本周用量为参考；本周为 0 时改按本月用量计算。</p>
 
@@ -487,6 +512,13 @@
       { key: 'today', suffix: 'Today' },
       { key: 'week', suffix: 'Week' },
     ]
+    const COSTS = [
+      { key: 'h5', id: 'costH5' },
+      { key: 'today', id: 'costToday' },
+      { key: 'week', id: 'costWeek' },
+      { key: 'month', id: 'costMonth' },
+      { key: 'year', id: 'costYear' },
+    ]
     const TABS = [
       { key: 'logs', button: 'tabLogs', panel: 'panelLogs' },
       { key: 'trend', button: 'tabTrend', panel: 'panelTrend' },
@@ -538,6 +570,13 @@
       if (number >= 1e6) return (number / 1e6).toFixed(2) + 'M'
       if (number >= 1e3) return (number / 1e3).toFixed(1) + 'K'
       return String(Math.round(number))
+    }
+
+    function fmtMoney(value) {
+      if (value === null || value === undefined || value === '') return '—'
+      const number = Number(value)
+      if (!Number.isFinite(number)) return '—'
+      return '¥' + number.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     }
 
     function percentOf(value, reference) {
@@ -676,6 +715,17 @@
         $('bar' + metric.suffix).style.width = (pct === null ? 0 : Math.max(0, Math.min(100, pct))) + '%'
       }
       $('weekRefHint').textContent = referenceHint(snapshot, reference)
+    }
+
+    function renderCosts(snapshot) {
+      const cost = snapshot.cost || {}
+      for (const item of COSTS) $(item.id).textContent = fmtMoney(cost[item.key])
+      // Older gateway builds have no 费用 group; do not leave a panel of dashes behind.
+      const hasCost = COSTS.some(item => {
+        const value = cost[item.key]
+        return value !== null && value !== undefined && Number.isFinite(Number(value))
+      })
+      $('costsBox').hidden = !hasCost
     }
 
     /* ---------- trend: 24 hourly / 30 daily rows, width-only bars ---------- */
@@ -1121,6 +1171,7 @@
       $('loginPrompt').hidden = loggedIn
 
       renderMetrics(state)
+      renderCosts(state)
       renderTrend(state)
       renderChannels(state)
       renderModels(state)

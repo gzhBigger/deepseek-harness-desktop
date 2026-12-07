@@ -8,8 +8,8 @@
  *
  * The guards below pin the decisions the task asked for explicitly:
  *
- *   - three metric cards (近 5 小时 / 今日 / 本周) with a percentage relative to this week, falling
- *     back to this month when the week is 0;
+ *   - three token cards (近 5 小时 / 今日 / 本周) with a percentage relative to this week, falling
+ *     back to this month when the week is 0, plus the gateway's five-period fee strip;
  *   - four tabs, request logs with date range + paging, width-only trend bars, channel limits and
  *     model chips;
  *   - QR login polls `loginPoll` every 1.5 s and handles waiting/scanned/expired/confirmed/error;
@@ -100,6 +100,20 @@ test('three metric cards show the plugin trio, relative to this week (month when
   // The card percentages come from `referenceTokens`, which falls back week → month.
   assert.match(script, /本周用量为 0，占比改按本月用量/u)
   assert.match(markup, /id="weekRefHint"/u)
+})
+
+test('fee strip shows the gateway cost group for all five periods, in yuan', () => {
+  for (const id of ['costH5', 'costToday', 'costWeek', 'costMonth', 'costYear']) {
+    assert.match(markup, new RegExp(`id="${id}"`, 'u'))
+  }
+  assert.match(markup, /费用（元）/u)
+  assert.match(markup, /仅统计已配置单价的模型/u)
+  assert.match(script, /const COSTS = \[/u)
+  assert.match(script, /snapshot\.cost/u)
+  assert.match(markup, /id="costsBox"[^>]*hidden/u)
+  assert.match(script, /\$\('costsBox'\)\.hidden = !hasCost/u)
+  assert.match(script, /toLocaleString\('zh-CN', \{ minimumFractionDigits: 2, maximumFractionDigits: 2 \}\)/u)
+  assert.match(script, /renderCosts\(state\)/u)
 })
 
 test('four tabs, one visible panel at a time', () => {

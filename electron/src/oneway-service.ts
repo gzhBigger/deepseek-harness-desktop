@@ -134,6 +134,7 @@ export interface UsageDocument {
   readonly user: string | null
   readonly apiKey: string | null
   readonly tokens: UsageStats
+  readonly cost: UsageStats
   readonly requests: UsageStats
   readonly duration: UsageStats
   readonly channels: readonly UsageChannel[]
@@ -226,6 +227,7 @@ export interface UsageSnapshot {
   readonly user?: string
   readonly apiKey?: string
   readonly tokens: UsageStats
+  readonly cost: UsageStats
   readonly requests: UsageStats
   readonly duration: UsageStats
   readonly channels: readonly UsageChannel[]
@@ -740,8 +742,10 @@ const STAT_LABELS: Record<string, UsageStatKey> = {
   本年: 'year',
 }
 
-const SECTION_TARGETS: Record<string, 'tokens' | 'requests' | 'duration'> = {
+const SECTION_TARGETS: Record<string, 'tokens' | 'cost' | 'requests' | 'duration'> = {
   'Token 用量': 'tokens',
+  '费用（元）': 'cost',
+  费用: 'cost',
   请求次数: 'requests',
   使用时长: 'duration',
 }
@@ -781,6 +785,7 @@ export function parseUsage(html: string, baseUrl: string): UsageDocument {
     user: string | null
     apiKey: string | null
     tokens: MutableStats
+    cost: MutableStats
     requests: MutableStats
     duration: MutableStats
     channels: UsageChannel[]
@@ -791,6 +796,7 @@ export function parseUsage(html: string, baseUrl: string): UsageDocument {
     user: null,
     apiKey: null,
     tokens: {},
+    cost: {},
     requests: {},
     duration: {},
     channels: [],
@@ -829,6 +835,7 @@ export function parseUsage(html: string, baseUrl: string): UsageDocument {
       if (key !== undefined) values[key] = parseMagnitude(cell[2] ?? '')
     }
     if (target === 'tokens') document.tokens = values
+    else if (target === 'cost') document.cost = values
     else if (target === 'requests') document.requests = values
     else document.duration = values
   }
@@ -1024,6 +1031,7 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
       ...(data === null || data.user === null ? {} : { user: data.user }),
       ...(data === null || data.apiKey === null ? {} : { apiKey: data.apiKey }),
       tokens,
+      cost: data?.cost ?? {},
       requests: data?.requests ?? {},
       duration: data?.duration ?? {},
       channels: data?.channels ?? [],
