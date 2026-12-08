@@ -393,7 +393,7 @@ exit  : 1
 
 `verify-package.mjs` 的这一项检查也改成**在剥掉 `DSH_*` 的环境里实跑打包后的 shim**，专门守住这条路径。
 
-表里是当时的实测记录（随包 node 固定 24.18.1）。2026-10-29 起 `runtime-pin.json` 的 `node` 升到 24.22.2，dsh 宿主改由 `--expose-internals` + 替身取内部模块，见 `.agents/notes/implemented/architecture/2026-10-29-decouple-dsh-module-loader-from-electron.md`。
+表里是当时的实测记录（随包 node 固定 24.18.1）。2026-10-29 起 `runtime-pin.json` 的 `node` 升到 24.22.2，dsh 宿主改由 `--expose-internals` + 替身取内部模块，见 `.agents/notes/implemented/architecture/2026-10-29-decouple-dsh-module-loader-from-electron.md`；2026-12-08 起随包 node 升到 24.23.0（Electron 45.6.1 内置同版），见 `.agents/notes/implemented/architecture/2026-12-08-electron-45-6-1.md`。
 
 ### 10.5 还没做
 

@@ -147,9 +147,10 @@ if (!existsSync(stagedNodeModules)) fail('安装后找不到 node_modules')
 //
 // dsh resolves Node's internal modules through `node-addon-require-builtin`, a prebuilt addon
 // whose embedded table accepts only a few Electron builds (43.0.0, 44.0.0, 44.7.0,
-// 45.0.0-alpha.6). That table is what pinned the shell to one Electron release: 44.10.0 ships
-// Node 24.22.1 (the October 2026 security release) but a V8 string the addon rejects, and dsh
-// died at boot with `Unsupported/no-context`.
+// 45.0.0-alpha.6). That table is what pinned the shell to one Electron release: 44.10.0 (Node
+// 24.22.1) ships a V8 string the addon rejects and dsh died at boot with
+// `Unsupported/no-context`, and the release the shell ships now (45.6.1, Node 24.23.0) is not in
+// the table either.
 //
 // The addon's one capability is resolving `internal/*` without a flag. Node's supported route is
 // `--expose-internals`, which the shell passes before the dsh entry (host-process.ts), so the

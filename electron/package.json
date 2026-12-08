@@ -41,7 +41,7 @@
     "@modelcontextprotocol/sdk": "1.31.0",
     "@tauri-apps/cli": "^2.12.2",
     "@types/node": "^22.20.0",
-    "electron": "44.10.0",
+    "electron": "45.6.1",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
     "jsqr": "^1.4.0",
