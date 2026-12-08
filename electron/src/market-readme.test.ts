@@ -268,3 +268,52 @@ test('readPluginReadme：图片取不到时降级成文字，不让预览报错'
   assert.equal(result.images, 0)
   assert.match(allText(result.nodes), /\[图片：broken\]/u)
 })
+
+test('markdown：支持徽章链接、GitHub 提示框、任务列表、表格对齐与注释剔除', () => {
+  const nodes = renderMarkdown([
+    '<!-- hidden comment -->',
+    '[![npm](https://img.shields.io/npm/v/demo.svg)](https://www.npmjs.com/package/demo)',
+    '',
+    '> [!TIP]',
+    '> 安装后需要**重启**应用。',
+    '',
+    '- [x] 已完成任务',
+    '- [ ] 待办任务',
+    '',
+    '| 字段 | 类型 | 数值 |',
+    '| :--- | :---: | ---: |',
+    '| mode | `a | b` | 42 |',
+  ].join('\n'))
+
+  assert.doesNotMatch(allText(nodes), /hidden comment/u)
+  const links = collect(nodes, 'a')
+  assert.equal(links[0]?.node.href, 'https://www.npmjs.com/package/demo')
+  const imgs = collect(nodes, 'img')
+  assert.equal(imgs[0]?.node.src, 'https://img.shields.io/npm/v/demo.svg')
+
+  const callouts = collect(nodes, 'blockquote')
+  assert.equal(callouts[0]?.node.className, 'md-callout md-callout-tip')
+  assert.match(callouts[0]?.text ?? '', /提示.*安装后需要重启应用/u)
+
+  const items = collect(nodes, 'li')
+  assert.equal(items[0]?.node.className, 'md-task-item md-task-checked')
+  assert.equal(items[1]?.node.className, 'md-task-item')
+
+  const headers = collect(nodes, 'th')
+  assert.deepEqual(headers.map(h => h.node.align), ['left', 'center', 'right'])
+  const cells = collect(nodes, 'td')
+  assert.deepEqual(cells.map(c => c.text), ['mode', 'a | b', '42'])
+})
+
+test('readPluginReadme：内联图片保留 width / height 尺寸属性', async () => {
+  const fetchMock = fakeFetch({
+    'https://raw.githubusercontent.com/o/r/HEAD/README.md': { body: '<img src="images/logo.png" alt="logo" width="180" height="60">' },
+    'https://raw.githubusercontent.com/o/r/HEAD/images/logo.png': { body: 'PNGDATA', type: 'image/png' },
+  })
+  const result = await readPluginReadme({ name: 'p', url: 'https://github.com/o/r' }, { fetchImpl: fetchMock.impl })
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  const img = collect(result.nodes, 'img')[0]?.node
+  assert.equal(img?.width, '180')
+  assert.equal(img?.height, '60')
+})

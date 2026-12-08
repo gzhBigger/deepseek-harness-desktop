@@ -38,6 +38,35 @@ test('`hidden` beats author display rules', () => {
   assert.match(page, /\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/u)
 })
 
+/** Extract the body of one `@media` block, braces included, so nested rules stay inside it. */
+function mediaBlock(source: string, header: string): string {
+  const start = source.indexOf(header)
+  if (start < 0) return ''
+  let depth = 0
+  for (let index = source.indexOf('{', start); index !== -1; index++) {
+    if (source[index] === '{') depth++
+    else if (source[index] === '}') {
+      depth--
+      if (depth === 0) return source.slice(start, index + 1)
+    }
+  }
+  return ''
+}
+
+test('reduced motion slows the progress spinner instead of freezing it or spinning it at 1000 rps', () => {
+  // `animation-duration: 1ms` alone turns an infinite spin into ~1000 rotations per second, which is what
+  // a Windows user with 「动画效果」off saw in the install/update progressbar. Pinning the iteration count
+  // to 1 fixed that but froze the ring, and a still ring reads as "stuck" rather than "working" — the user
+  // reported exactly that. So the blanket rule stays (one-shot animations jump to their end state) and the
+  // progress ring keeps a slower infinite spin.
+  const block = mediaBlock(page, '@media (prefers-reduced-motion: reduce)')
+  assert.ok(block !== '', 'the reduced-motion block must exist')
+  assert.match(block, /\*\s*\{[^}]*animation-duration:\s*1ms/u, 'one-shot animations must collapse to their end state')
+  const spinner = /\.spinner\s*\{([^}]*)\}/u.exec(block)?.[1] ?? ''
+  assert.match(spinner, /animation:\s*spin\s+1\.5s\s+linear\s+infinite/u,
+    'the spinner must keep a slow infinite spin: 1ms means 1000 rps, iteration-count 1 means a frozen ring')
+})
+
 test('the category bar is a single scrolling row, never a wrapping block', () => {
   const rule = /\.catbar\s*\{([^}]*)\}/u.exec(page)?.[1] ?? ''
   assert.match(rule, /overflow-x:\s*auto/u, '.catbar must scroll horizontally')
@@ -119,6 +148,13 @@ test('opening installed runs the unchecked checks in the background', () => {
   assert.match(script, /void checkAllUpdates\(true\)/u)
   assert.match(script, /async function checkAllUpdates\(onlyUnchecked = false\)/u)
   assert.match(script, /!item\.checked && !item\.checking/u)
+})
+
+test('converted plugins are compared through their recorded source, not written off as non-registry', () => {
+  assert.match(script, /entry\.source === 'registry' \|\| entry\.source === 'agent-plugin'/u)
+  assert.match(script, /entry\.source === 'other'/u)
+  assert.match(script, /转换插件已是最新/u)
+  assert.match(script, /source: entry\.source \|\| 'other'/u)
 })
 
 test('GitHub install ends progress before refreshing and never reloads the catalog', () => {

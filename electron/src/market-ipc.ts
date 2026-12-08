@@ -82,8 +82,8 @@ export interface MarketUpdateStatusResponse {
   /** Latest version the registry reports, when it could be determined. */
   readonly latest?: string
   readonly hasUpdate: boolean
-  /** `registry` can be compared; anything else (link/file/git) cannot. */
-  readonly source: 'registry' | 'other'
+  /** `registry` and `agent-plugin` can be compared; anything else (link/file/git) cannot. */
+  readonly source: 'registry' | 'agent-plugin' | 'other'
   readonly reason?: string
 }
 

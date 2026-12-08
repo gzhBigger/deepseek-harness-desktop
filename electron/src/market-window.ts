@@ -84,7 +84,7 @@ export class MarketWindow {
       title: 'DSH Desktop 插件市场',
       show: false,
       autoHideMenuBar: true,
-      backgroundColor: '#0f1115',
+      backgroundColor: '#151517',
       webPreferences: {
         preload: join(this.#options.appRoot, 'dist', 'preload.cjs'),
         nodeIntegration: false,

@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -255,6 +255,99 @@ test('checkUpdate checks one installed plugin and explains an unknown name', asy
   assert.equal(missing.source, 'other')
   assert.match(missing.reason ?? '', /没有安装/u)
 })
+
+test('checkUpdate follows a converted plugin back to its recorded GitHub source', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  writeProfileManifest(dir, { dependencies: { egm: 'file:C:/cache/egm-0.1.1.tgz' } })
+  mkdirSync(join(dir, 'node_modules', 'egm'), { recursive: true })
+  writeFileSync(join(dir, 'node_modules', 'egm', 'package.json'), JSON.stringify({
+    name: 'egm',
+    version: '0.1.1',
+    dsh: { converted: { source: 'https://github.com/google/elephant-goldfish-model' } },
+  }))
+  const urls: string[] = []
+  const service = new MarketService({
+    profileDir: dir,
+    runtimeRoot: dir,
+    appExecutable: 'x',
+    fetchJsonImpl: url => {
+      urls.push(url)
+      return Promise.resolve({ name: 'egm', version: '0.1.2', skills: [] })
+    },
+  })
+  const status = await service.checkUpdate('egm')
+  assert.equal(status.source, 'agent-plugin')
+  assert.equal(status.current, '0.1.1')
+  assert.equal(status.latest, '0.1.2')
+  assert.equal(status.hasUpdate, true)
+  assert.match(urls[0] ?? '', /raw\.githubusercontent\.com\/google\/elephant-goldfish-model\/HEAD\/plugin\.json/u)
+})
+
+test('update rebuilds a converted plugin instead of asking pnpm for an exact version', async () => {
+  const profileDir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  const runtimeRoot = mkdtempSync(join(tmpdir(), 'dsh-market-runtime-'))
+  try {
+    writeProfileManifest(profileDir, {
+      dependencies: { egm: 'file:C:/cache/egm-0.1.1.tgz' },
+      dsh: { profile: { bundles: ['egm'] } },
+    })
+    mkdirSync(join(profileDir, 'node_modules', 'egm'), { recursive: true })
+    writeFileSync(join(profileDir, 'node_modules', 'egm', 'package.json'), JSON.stringify({
+      name: 'egm',
+      version: '0.1.1',
+      dsh: { converted: { source: 'https://github.com/google/elephant-goldfish-model' } },
+    }))
+    mkdirSync(join(runtimeRoot, 'node_modules', 'pnpm', 'bin'), { recursive: true })
+    writeFileSync(join(runtimeRoot, 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'), '')
+    mkdirSync(join(runtimeRoot, 'bin'), { recursive: true })
+    writeFileSync(join(runtimeRoot, 'bin', 'node.exe'), '')
+
+    const pnpmArgs: string[][] = []
+    let prepared = 0
+    const service = new MarketService({
+      profileDir,
+      runtimeRoot,
+      appExecutable: 'x',
+      prepareAgentPluginImpl: options => {
+        prepared += 1
+        return Promise.resolve({
+          report: {
+            packageName: 'egm',
+            version: '0.1.2',
+            sourceDir: '',
+            outDir: '',
+            skills: [],
+            agents: [],
+            copied: [],
+            warnings: [],
+            unsupported: [],
+            files: 1,
+            bytes: 1,
+          },
+          tarball: join(options.cacheDir, 'egm-0.1.2.tgz'),
+          workDir: options.cacheDir,
+        })
+      },
+      runPnpmImpl: async args => {
+        pnpmArgs.push([...args])
+        return { code: 0, output: 'Done' }
+      },
+    })
+
+    const result = await service.update('egm', '0.1.2')
+    assert.equal(result.ok, true)
+    assert.equal(result.action, 'update')
+    assert.equal(prepared, 1)
+    assert.equal(pnpmArgs[0]?.[0], 'add')
+    assert.match(pnpmArgs[0]?.[1] ?? '', /egm-0\.1\.2\.tgz$/u)
+    const manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dsh?: { profile?: { bundles?: string[] } } }
+    assert.deepEqual(manifest.dsh?.profile?.bundles, ['egm'])
+  } finally {
+    rmSync(profileDir, { recursive: true, force: true })
+    rmSync(runtimeRoot, { recursive: true, force: true })
+  }
+})
+
 test('a custom index is validated before it is saved, cached, and selected', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-market-sources-'))
   const stateDir = join(dir, '.market')

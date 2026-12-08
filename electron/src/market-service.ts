@@ -31,13 +31,15 @@ import {
   type MarketSource,
   type StoredMarketSources,
 } from './market-sources.ts'
-import { inspectGithubPlugin } from './market-github.ts'
+import { githubSpec, inspectGithubPlugin, parseGithubInput, type GithubSource } from './market-github.ts'
+import { inspectAgentPlugin, prepareAgentPluginBundle, type AgentPluginRef } from './market-agent-plugin.ts'
 import type { MarketProgressEvent, MarketSearchRequest } from './market-ipc.ts'
 import { readPluginReadme, type ReadmeFailure, type ReadmeRequest, type ReadmeResult } from './market-readme.ts'
 import { appendMarketLog, marketLogPath, readMarketLog, type MarketLogEntry } from './market-log.ts'
 import { diagnoseConflicts, readConflictWorld, type ConflictFinding, type StoreFacts } from './market-conflict.ts'
 import {
   describeProgress,
+  marketChildEnvironment,
   runMarketAction,
   resolveMarketRuntime,
   type MarketAction,
@@ -196,6 +198,10 @@ export interface MarketServiceOptions {
   readonly fetchJsonImpl?: JsonFetcher
   /** Injected for tests: README 与图片的抓取。 */
   readonly readmeFetchImpl?: typeof fetch
+  /** Injected for tests: codeload 归档下载。 */
+  readonly fetchArchiveImpl?: (url: string) => Promise<Uint8Array>
+  /** Injected for tests: 下载、转换并打包一个 Agent Plugins 仓库。 */
+  readonly prepareAgentPluginImpl?: typeof prepareAgentPluginBundle
   /** Injected for tests. */
   readonly runPnpmImpl?: MarketInstallOptions['runPnpm']
   /** Progress/log sink (the window's activity line). */
@@ -216,6 +222,26 @@ function installedVersion(profileDir: string, name: string): string | undefined 
   try {
     const manifest = JSON.parse(readFileSync(join(profileDir, 'node_modules', name, 'package.json'), 'utf8')) as { version?: unknown }
     return typeof manifest.version === 'string' && manifest.version !== '' ? manifest.version : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The GitHub repository a converted plugin was built from, when the converter recorded one.
+ *
+ * A converted plugin is installed as a `file:` tarball, so its dependency spec says nothing about
+ * where a newer version could come from. The converter writes `dsh.converted.source` into the
+ * package manifest for exactly this reason; only a value that still parses as a GitHub reference is
+ * usable here, because older checkouts and local paths must stay "cannot compare".
+ */
+function convertedSource(profileDir: string, name: string): GithubSource | undefined {
+  try {
+    const manifest = JSON.parse(readFileSync(join(profileDir, 'node_modules', name, 'package.json'), 'utf8')) as {
+      dsh?: { converted?: { source?: unknown } }
+    }
+    const source = manifest.dsh?.converted?.source
+    return typeof source === 'string' ? parseGithubInput(source) : undefined
   } catch {
     return undefined
   }
@@ -557,8 +583,20 @@ export class MarketService {
     return this.#act('install', name, undefined, spec, onProgress)
   }
 
-  /** Move a plugin to an exact version. */
+  /** Move a plugin to an exact version; a converted plugin is rebuilt from its recorded GitHub source. */
   update(name: string, version: string, onProgress?: ProgressSink): Promise<MarketActionResult> {
+    const entry = this.installed().find(item => item.name === name)
+    const source = entry !== undefined && specSource(entry.spec) !== 'registry'
+      ? convertedSource(this.#options.profileDir, name)
+      : undefined
+    if (entry !== undefined && source !== undefined) {
+      this.#options.log?.(`更新转换插件 ${name}：重新从 ${source.owner}/${source.repo} 转换并安装`)
+      return this.#installAgentPlugin(
+        { name, ...(entry.version === undefined ? {} : { version: entry.version }), source },
+        onProgress,
+        'update',
+      )
+    }
     return this.#act('update', name, version, undefined, onProgress)
   }
 
@@ -583,6 +621,12 @@ export class MarketService {
     const getJson = this.#options.fetchJsonImpl ?? (url => fetchJson(url))
     const inspected = await inspectGithubPlugin(getJson, input)
     if ('reason' in inspected) {
+      const source = parseGithubInput(input)
+      const plugin = source === undefined ? undefined : await inspectAgentPlugin(getJson, source)
+      if (plugin !== undefined) {
+        this.#options.log?.(`检测到 Agent Plugins 仓库 ${source?.owner ?? ''}/${source?.repo ?? ''}，自动转换为 DSH 插件后安装`)
+        return this.#installAgentPlugin(plugin, onProgress)
+      }
       return {
         ok: false,
         action: 'install',
@@ -604,16 +648,107 @@ export class MarketService {
   }
 
   /** Read a GitHub source without installing it: what the window shows before the user commits. */
-  async inspectGithub(input: string): Promise<{ readonly ok: boolean; readonly name?: string; readonly version?: string; readonly spec?: string; readonly scripts?: readonly string[]; readonly reason?: string }> {
+  async inspectGithub(input: string): Promise<{ readonly ok: boolean; readonly name?: string; readonly version?: string; readonly spec?: string; readonly scripts?: readonly string[]; readonly agentPlugin?: boolean; readonly reason?: string }> {
     const getJson = this.#options.fetchJsonImpl ?? (url => fetchJson(url))
     const inspected = await inspectGithubPlugin(getJson, input)
-    if ('reason' in inspected) return { ok: false, reason: inspected.reason }
+    if ('reason' in inspected) {
+      const source = parseGithubInput(input)
+      const plugin = source === undefined ? undefined : await inspectAgentPlugin(getJson, source)
+      if (plugin !== undefined) {
+        return {
+          ok: true,
+          name: plugin.name,
+          ...(plugin.version === undefined ? {} : { version: plugin.version }),
+          spec: githubSpec(plugin.source),
+          scripts: [],
+          agentPlugin: true,
+        }
+      }
+      return { ok: false, reason: inspected.reason }
+    }
     return {
       ok: true,
       name: inspected.plugin.name,
       ...(inspected.plugin.version === undefined ? {} : { version: inspected.plugin.version }),
       spec: inspected.plugin.spec,
       scripts: inspected.plugin.scripts,
+    }
+  }
+
+  /**
+   * Download an Agent Plugins repository, convert it into a DSH bundle, pack it, and install the
+   * tarball through the normal pnpm path. The tarball lives under `stateDir` because the profile
+   * records it as an absolute `file:` spec — deleting it would break future reinstalls.
+   */
+  async #installAgentPlugin(
+    plugin: AgentPluginRef,
+    onProgress?: ProgressSink,
+    action: 'install' | 'update' = 'install',
+  ): Promise<MarketActionResult> {
+    const { runtimeRoot, appExecutable } = this.#options
+    const started = Date.now()
+    const tick = (phase: MarketProgressEvent['phase'], detail: string): void => {
+      onProgress?.({ action, name: plugin.name, phase, detail, elapsedMs: Date.now() - started })
+    }
+    tick('starting', '正在下载并转换 Agent Plugins 仓库…')
+    const runtime = resolveMarketRuntime(runtimeRoot, appExecutable)
+    if (runtime === undefined) {
+      return {
+        ok: false,
+        action,
+        name: plugin.name,
+        spec: githubSpec(plugin.source),
+        code: null,
+        output: '随包运行时里找不到 pnpm 的入口',
+        failure: { kind: 'conversion', message: '随包运行时不可用，无法转换 Agent Plugins 仓库', hint: '重新安装 DSH Desktop' },
+        bundleRegistered: false,
+      }
+    }
+    try {
+      const prepare = this.#options.prepareAgentPluginImpl ?? prepareAgentPluginBundle
+      const prepared = await prepare({
+        source: plugin,
+        cacheDir: join(this.stateDir, 'converted-plugins'),
+        ...(this.#options.fetchArchiveImpl === undefined ? {} : { fetchArchive: this.#options.fetchArchiveImpl }),
+        pack: async (directory, destination) => runPnpm({
+          nodeExecutable: runtime.nodeExecutable,
+          pnpmEntry: runtime.pnpmEntry,
+          args: ['pack', '--pack-destination', destination, '--reporter=append-only'],
+          cwd: directory,
+          environment: marketChildEnvironment(process.env, runtime.appBinary),
+          appBinary: runtime.appBinary,
+          timeoutMs: 5 * 60_000,
+          onLine: line => { tick('resolve', line) },
+        }),
+      })
+      tick('resolve', '已转换 ' + String(prepared.report.skills.length) + ' 个技能，正在安装…')
+      const result = await this.#act(action, prepared.report.packageName, undefined, prepared.tarball, onProgress)
+      if (!result.ok) return result
+      return {
+        ...result,
+        conversion: {
+          skills: prepared.report.skills.length,
+          agents: prepared.report.agents.length,
+          warnings: prepared.report.warnings,
+        },
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      tick('failed', message)
+      return {
+        ok: false,
+        action,
+        name: plugin.name,
+        spec: githubSpec(plugin.source),
+        code: null,
+        output: message,
+        failure: {
+          kind: 'conversion',
+          message: 'Agent Plugins 转换失败：' + message,
+          hint: '确认仓库根目录有 plugin.json 或 .claude-plugin/plugin.json，并且包含 skills/agents/resources',
+        },
+        bundleRegistered: false,
+      }
     }
   }
 
@@ -673,6 +808,10 @@ export class MarketService {
         bundleRegistered: false,
       }
     }
+    // pnpm resolves the nearest package.json by walking **up** from its cwd. An empty profile
+    // (fresh DSH_HOME, or a test directory) would therefore write into whatever package.json sits
+    // above it — including the user's home directory. An empty manifest is enough to anchor it.
+    if (!existsSync(join(profileDir, 'package.json'))) writeProfileManifest(profileDir, {})
     this.#options.log?.(`${action} ${spec ?? name}${version === undefined || spec !== undefined ? '' : `@${version}`}（${runtime.appBinary ? '应用二进制' : '随包 node'}）`)
     const run = this.#options.runPnpmImpl ?? ((args, environment, onLine) => runPnpm({
       nodeExecutable: runtime.nodeExecutable,
@@ -729,9 +868,10 @@ export class MarketService {
   /**
    * Compare every installed plugin against the registry.
    *
-   * Only registry specs can be compared: a `link:`/`file:` dependency is the user own checkout and a
-   * `github:` one carries no version at all. Those are reported as "cannot compare" rather than
-   * silently looking up to date — a wrong "up to date" is worse than an honest "unknown".
+   * Registry specs compare through the registry. A `file:` dependency can still be compared when the
+   * package records a converted GitHub source; a plain `link:`/`file:` checkout or a `github:` spec
+   * with no provenance is reported as "cannot compare" rather than silently looking up to date — a
+   * wrong "up to date" is worse than an honest "unknown".
    */
   async checkUpdates(): Promise<readonly MarketUpdateStatus[]> {
     // One plugin per registry request; do them together so the installed view does not spend
@@ -740,9 +880,9 @@ export class MarketService {
   }
 
   /**
-   * Compare one installed plugin against the registry.
+   * Compare one installed plugin against its update source.
    *
-   * The installed view calls this per card, so one slow or unreachable registry entry only changes
+   * The installed view calls this per card, so one slow or unreachable update source only changes
    * that card. `checkUpdates` is the same work for every card, kept for the "check all" action.
    */
   async checkUpdate(name: string): Promise<MarketUpdateStatus> {
@@ -752,6 +892,8 @@ export class MarketService {
     }
     const source = specSource(entry.spec)
     if (source !== 'registry') {
+      const converted = convertedSource(this.#options.profileDir, entry.name)
+      if (converted !== undefined) return this.#checkConverted(entry, converted)
       return { name: entry.name, current: entry.spec, hasUpdate: false, source, reason: '不是 registry 版本，无法比较' }
     }
     const current = stripRangePrefix(entry.spec)
@@ -768,6 +910,39 @@ export class MarketService {
       }
     } catch (error) {
       return { name: entry.name, current, hasUpdate: false, source: 'registry', reason: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  /**
+   * Compare a converted plugin against the GitHub repository recorded in its package manifest.
+   *
+   * There is no registry packument to consult here; the repository's Agent Plugins `plugin.json` is
+   * the authority, and a missing or unreadable one is reported as a failed check instead of a false
+   * "up to date". The installed version comes from `node_modules`, never from the `file:` spec.
+   */
+  async #checkConverted(entry: { readonly name: string; readonly spec: string; readonly version?: string }, source: GithubSource): Promise<MarketUpdateStatus> {
+    const current = entry.version ?? entry.spec
+    if (entry.version === undefined) {
+      return { name: entry.name, current, hasUpdate: false, source: 'agent-plugin', reason: '本地包没有可读的版本号，无法比较' }
+    }
+    try {
+      const getJson = this.#options.fetchJsonImpl ?? (url => fetchJson(url))
+      const plugin = await inspectAgentPlugin(getJson, source)
+      if (plugin === undefined) {
+        return { name: entry.name, current, hasUpdate: false, source: 'agent-plugin', reason: '转换来源已不是 Agent Plugins 仓库，无法比较' }
+      }
+      if (plugin.version === undefined) {
+        return { name: entry.name, current, hasUpdate: false, source: 'agent-plugin', reason: '转换来源没有报告版本号，无法比较' }
+      }
+      return {
+        name: entry.name,
+        current,
+        latest: plugin.version,
+        hasUpdate: compareVersions(plugin.version, current) > 0,
+        source: 'agent-plugin',
+      }
+    } catch (error) {
+      return { name: entry.name, current, hasUpdate: false, source: 'agent-plugin', reason: error instanceof Error ? error.message : String(error) }
     }
   }
 
@@ -791,13 +966,13 @@ export class MarketService {
 /** How one installed plugin compares to the registry. */
 export interface MarketUpdateStatus {
   readonly name: string
-  /** What the profile declares (`^1.2.3`, a version, or a link/git spec). */
+  /** Installed version when known (converted plugins), otherwise what the profile declares. */
   readonly current: string
   /** Latest version the registry reports, when it could be determined. */
   readonly latest?: string
   readonly hasUpdate: boolean
-  /** `registry` can be compared; anything else cannot. */
-  readonly source: 'registry' | 'other'
+  /** `registry` and `agent-plugin` can be compared; anything else cannot. */
+  readonly source: 'registry' | 'agent-plugin' | 'other'
   /** Why it could not be compared, or what went wrong while checking. */
   readonly reason?: string
 }
@@ -807,7 +982,8 @@ export interface MarketUpdateStatus {
  *
  * A registry spec is a version or a version range (`1.2.3`, `^1.2.3`, `~1.2.3`, `>=1.2.3`).
  * `link:`/`file:` point at a checkout and `github:`/`git+…` at a revision: neither has a "latest"
- * to compare with, and pretending they are up to date would be a lie the user cannot see through.
+ * to compare with. A `file:` package may still be checkable through its recorded converted source;
+ * `specSource` only classifies the spec itself.
  */
 export function specSource(spec: string): 'registry' | 'other' {
   const trimmed = spec.trim()

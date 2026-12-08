@@ -30,8 +30,8 @@ export type ReadmeSource = 'github' | 'npm'
 /** 渲染端允许还原的标签；集合之外的一律丢弃。 */
 export const README_TAGS = [
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code',
-  'strong', 'em', 'del', 'hr', 'br', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
-  'span', 'div',
+  'strong', 'em', 'del', 'hr', 'br', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  'span', 'div', 'details', 'summary', 'figure', 'figcaption', 'kbd', 'sub', 'sup',
 ] as const
 
 /** 一个纯文本节点。 */
@@ -198,18 +198,18 @@ function resolveLink(raw: string, base: string | undefined): string | undefined 
   }
 }
 
-/** 行内元素解析出的片段：文本、强调、链接、代码、图片。 */
+/** 行内元素解析出的片段：文本、强调、链接、带图链接、代码、图片。 */
 type InlinePiece =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'emphasis'; readonly tag: 'strong' | 'em' | 'del'; readonly text: string }
   | { readonly kind: 'code'; readonly text: string }
   | { readonly kind: 'link'; readonly text: string; readonly href: string }
+  | { readonly kind: 'linked-image'; readonly alt: string; readonly src?: string; readonly href: string }
   | { readonly kind: 'image'; readonly src: string; readonly alt: string }
 
 /**
- * 行内解析：先按优先级把代码、图片、链接摘出来，剩下的纯文本再处理强调。
- *
- * 全部是字符串匹配 + 纯数据；没有任何一步把输入当 HTML 解释。
+ * 行内解析：先按优先级把代码、带图链接（如 shields.io 徽章）、图片、链接摘出来，
+ * 剩下的纯文本再处理强调。全部是字符串匹配 + 纯数据；没有任何一步把输入当 HTML 解释。
  */
 function parseInline(text: string, base: string | undefined): InlinePiece[] {
   const pieces: InlinePiece[] = []
@@ -224,18 +224,43 @@ function parseInline(text: string, base: string | undefined): InlinePiece[] {
   while (rest !== '' && guard < 500) {
     guard += 1
     const code = /`([^`]+)`/u.exec(rest)
+    const linkedImage = /\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/u.exec(rest)
     const image = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/u.exec(rest)
     const link = /\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/u.exec(rest)
-    const candidates: { index: number; run: () => void }[] = []
+    const candidates: { index: number; priority: number; run: () => void }[] = []
     if (code !== null) {
       candidates.push({
         index: code.index,
+        priority: 0,
         run: () => take(code, { kind: 'code', text: code[1] ?? '' }),
+      })
+    }
+    if (linkedImage !== null) {
+      candidates.push({
+        index: linkedImage.index,
+        priority: 1,
+        run: () => {
+          const alt = linkedImage[1] ?? ''
+          const src = resolveLink(linkedImage[2] ?? '', base)
+          const href = resolveLink(linkedImage[3] ?? '', base)
+          const validSrc = src !== undefined && /^https?:\/\//iu.test(src) ? src : undefined
+          const validHref = href !== undefined && (/^https?:\/\//iu.test(href) || href.startsWith('#') || href.startsWith('mailto:'))
+            ? href
+            : undefined
+          if (validHref !== undefined) {
+            take(linkedImage, { kind: 'linked-image', alt, ...(validSrc === undefined ? {} : { src: validSrc }), href: validHref })
+          } else if (validSrc !== undefined) {
+            take(linkedImage, { kind: 'image', src: validSrc, alt })
+          } else {
+            take(linkedImage, { kind: 'text', text: alt })
+          }
+        },
       })
     }
     if (image !== null) {
       candidates.push({
         index: image.index,
+        priority: 2,
         run: () => {
           const source = resolveLink(image[2] ?? '', base)
           const alt = image[1] ?? ''
@@ -247,6 +272,7 @@ function parseInline(text: string, base: string | undefined): InlinePiece[] {
     if (link !== null) {
       candidates.push({
         index: link.index,
+        priority: 3,
         run: () => {
           const href = resolveLink(link[2] ?? '', base)
           const label = link[1] ?? ''
@@ -257,14 +283,14 @@ function parseInline(text: string, base: string | undefined): InlinePiece[] {
         },
       })
     }
-    candidates.sort((left, right) => left.index - right.index)
+    candidates.sort((left, right) => left.index - right.index || left.priority - right.priority)
     const first = candidates[0]
     if (first === undefined) break
     first.run()
   }
   if (rest !== '') pieces.push({ kind: 'text', text: rest })
 
-  // 纯文本片段里的强调（不处理跨片段的组合，README 里极少见）。
+  // 纯文本片段里的强调（支持 `**加粗**`、`~~删除~~`、`*斜体*`、`_斜体_`）。
   const emphasised: InlinePiece[] = []
   for (const piece of pieces) {
     if (piece.kind !== 'text') {
@@ -275,7 +301,9 @@ function parseInline(text: string, base: string | undefined): InlinePiece[] {
     let cursor = 0
     let found: RegExpExecArray | null
     while ((found = pattern.exec(piece.text)) !== null) {
+      const lead = found[4] ?? found[6] ?? ''
       if (found.index > cursor) emphasised.push({ kind: 'text', text: piece.text.slice(cursor, found.index) })
+      if (lead !== '') emphasised.push({ kind: 'text', text: lead })
       if (found[2] !== undefined) emphasised.push({ kind: 'emphasis', tag: 'strong', text: found[2] })
       else if (found[3] !== undefined) emphasised.push({ kind: 'emphasis', tag: 'del', text: found[3] })
       else if (found[5] !== undefined) emphasised.push({ kind: 'emphasis', tag: 'em', text: found[5] })
@@ -400,6 +428,7 @@ const looksLikeMarkdown = (text: string): boolean =>
   /(^|\n)\s*(\||#{1,6}\s|[-*+]\s|\d+\.\s|```|> )/u.test(text)
 
 export function htmlNodes(source: string, depth = 0, base?: string): ReadmeNode[] {
+  const cleaned = source.replace(/<!--[\s\S]*?-->/gu, '')
   const root: ReadmeNode[] = []
   const stack: { readonly tag: string; readonly element: ReadmeElement; readonly children: ReadmeNode[] }[] = []
   const target = (): ReadmeNode[] => stack.at(-1)?.children ?? root
@@ -421,14 +450,14 @@ export function htmlNodes(source: string, depth = 0, base?: string): ReadmeNode[
     append(textNode(decoded))
   }
 
-  while (cursor < source.length) {
+  while (cursor < cleaned.length) {
     HTML_TAG.lastIndex = cursor
-    const match = HTML_TAG.exec(source)
+    const match = HTML_TAG.exec(cleaned)
     if (match === null) {
-      appendText(source.slice(cursor))
+      appendText(cleaned.slice(cursor))
       break
     }
-    if (match.index > cursor) appendText(source.slice(cursor, match.index))
+    if (match.index > cursor) appendText(cleaned.slice(cursor, match.index))
     const rawTag = match[0]
     const closing = match[1] === '/'
     const name = normaliseTag(match[2] ?? '')
@@ -440,16 +469,16 @@ export function htmlNodes(source: string, depth = 0, base?: string): ReadmeNode[
     if (HTML_DROP.has(name)) {
       if (closing || selfClosing) continue
       // 丢掉整段内容：按同名标签的深度跳过。
-      let depth = 1
-      while (cursor < source.length) {
+      let dropDepth = 1
+      while (cursor < cleaned.length) {
         HTML_TAG.lastIndex = cursor
-        const inner = HTML_TAG.exec(source)
+        const inner = HTML_TAG.exec(cleaned)
         if (inner === null) break
         cursor = inner.index + inner[0].length
         if (normaliseTag(inner[2] ?? '') !== name) continue
-        if (inner[1] === '/') depth -= 1
-        else if (!/\/\s*$/u.test(inner[3] ?? '')) depth += 1
-        if (depth <= 0) break
+        if (inner[1] === '/') dropDepth -= 1
+        else if (!/\/\s*$/u.test(inner[3] ?? '')) dropDepth += 1
+        if (dropDepth <= 0) break
       }
       continue
     }
@@ -486,7 +515,7 @@ function containsHtml(text: string): boolean {
 }
 
 /** 行内片段 → 节点。图片先保留远程地址，内联阶段再替换成 data URL。 */
-function inlineNodes(text: string, base: string | undefined): ReadmeNode[] {
+function inlineNodes(text: string, base: string | undefined, depth = 0): ReadmeNode[] {
   const nodes: ReadmeNode[] = []
   for (const piece of parseInline(text, base)) {
     if (piece.kind === 'text' && containsHtml(piece.text)) {
@@ -500,8 +529,27 @@ function inlineNodes(text: string, base: string | undefined): ReadmeNode[] {
     switch (piece.kind) {
       case 'text': nodes.push(textNode(decodeEntities(piece.text))); break
       case 'code': nodes.push({ tag: 'code', children: [textNode(piece.text)] }); break
-      case 'emphasis': nodes.push({ tag: piece.tag, children: [textNode(piece.text)] }); break
-      case 'link': nodes.push({ tag: 'a', href: piece.href, children: [textNode(piece.text)] }); break
+      case 'emphasis': {
+        const inner = depth < 2 && /[`*_~]/u.test(piece.text)
+          ? inlineNodes(piece.text, base, depth + 1)
+          : [textNode(decodeEntities(piece.text))]
+        nodes.push({ tag: piece.tag, children: inner })
+        break
+      }
+      case 'link': {
+        const inner = depth < 2
+          ? inlineNodes(piece.text, base, depth + 1)
+          : [textNode(decodeEntities(piece.text))]
+        nodes.push({ tag: 'a', href: piece.href, children: inner })
+        break
+      }
+      case 'linked-image': {
+        const child: ReadmeNode = piece.src === undefined
+          ? textNode(decodeEntities(piece.alt || piece.href))
+          : { tag: 'img', src: piece.src, alt: piece.alt }
+        nodes.push({ tag: 'a', href: piece.href, children: [child] })
+        break
+      }
       case 'image': nodes.push({ tag: 'img', src: piece.src, alt: piece.alt }); break
     }
   }
@@ -513,8 +561,54 @@ function isTableDivider(line: string): boolean {
   return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/u.test(line)
 }
 
-const splitRow = (line: string): string[] =>
-  line.replace(/^\s*\|/u, '').replace(/\|\s*$/u, '').split('|').map(cell => cell.trim())
+/** 切分表格单元格：避开行内代码里的 `|` 与转义 `\|`，避免 TypeScript 联合类型拆碎列。 */
+function splitRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/u, '').replace(/\|$/u, '')
+  const cells: string[] = []
+  let current = ''
+  let inCode = false
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const ch = trimmed[index] ?? ''
+    if (ch === '\\' && trimmed[index + 1] === '|') {
+      current += '|'
+      index += 1
+      continue
+    }
+    if (ch === '`') {
+      inCode = !inCode
+      current += ch
+      continue
+    }
+    if (ch === '|' && !inCode) {
+      cells.push(current.trim())
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+/** 解析表格对齐行（`:---` / `:---:` / `---:`）。 */
+function parseTableAlignments(line: string): ('left' | 'center' | 'right' | undefined)[] {
+  return splitRow(line).map(cell => {
+    const start = cell.startsWith(':')
+    const end = cell.endsWith(':')
+    if (start && end) return 'center'
+    if (end) return 'right'
+    if (start) return 'left'
+    return undefined
+  })
+}
+
+const CALLOUT_LABELS: Readonly<Record<string, string>> = {
+  note: '说明',
+  tip: '提示',
+  important: '重要',
+  warning: '注意',
+  caution: '警告',
+}
 
 /**
  * 渲染一个足够 README 用的 Markdown 子集：标题、段落、列表（含嵌套）、引用、代码块、表格、
@@ -529,6 +623,14 @@ export function renderMarkdown(markdown: string, options: { readonly base?: stri
   while (index < lines.length) {
     const line = lines[index] ?? ''
     if (line.trim() === '') { index += 1; continue }
+
+    // HTML 注释块（如 `<!-- badges -->`）：整段跳过，不把注释源码露给读者。
+    if (/^\s*<!--/u.test(line)) {
+      let cursor = index
+      while (cursor < lines.length && !(lines[cursor] ?? '').includes('-->')) cursor += 1
+      index = Math.min(lines.length, cursor + 1)
+      continue
+    }
 
     // HTML 块：从 `<p align="center">`、`<div>`、`<details>` 这类行开始，按同名标签的深度吃到闭合。
     const htmlStart = /^ {0,3}<([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>])/u.exec(line)
@@ -588,6 +690,7 @@ export function renderMarkdown(markdown: string, options: { readonly base?: stri
 
     if (line.includes('|') && index + 1 < lines.length && isTableDivider(lines[index + 1] ?? '')) {
       const header = splitRow(line)
+      const alignments = parseTableAlignments(lines[index + 1] ?? '')
       index += 2
       const rows: string[][] = []
       while (index < lines.length && (lines[index] ?? '').includes('|') && (lines[index] ?? '').trim() !== '') {
@@ -597,12 +700,24 @@ export function renderMarkdown(markdown: string, options: { readonly base?: stri
       blocks.push({
         tag: 'table',
         children: [
-          { tag: 'thead', children: [{ tag: 'tr', children: header.map(cell => ({ tag: 'th', children: inlineNodes(cell, base) })) }] },
+          {
+            tag: 'thead',
+            children: [{
+              tag: 'tr',
+              children: header.map((cell, column) => {
+                const align = alignments[column]
+                return { tag: 'th', ...(align === undefined ? {} : { align }), children: inlineNodes(cell, base) }
+              }),
+            }],
+          },
           {
             tag: 'tbody',
             children: rows.map(row => ({
               tag: 'tr',
-              children: header.map((_cell, column) => ({ tag: 'td', children: inlineNodes(row[column] ?? '', base) })),
+              children: header.map((_cell, column) => {
+                const align = alignments[column]
+                return { tag: 'td', ...(align === undefined ? {} : { align }), children: inlineNodes(row[column] ?? '', base) }
+              }),
             })),
           },
         ],
@@ -616,7 +731,27 @@ export function renderMarkdown(markdown: string, options: { readonly base?: stri
         body.push((lines[index] ?? '').replace(/^\s*>\s?/u, ''))
         index += 1
       }
-      blocks.push({ tag: 'blockquote', children: body.map(item => ({ tag: 'p', children: inlineNodes(item, base) })) })
+      const firstLine = (body[0] ?? '').trim()
+      const callout = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/iu.exec(firstLine)
+      const htmlDepth = options.htmlDepth ?? 0
+      if (callout !== null) {
+        const kind = (callout[1] ?? 'note').toLowerCase()
+        const rest = body.slice(1).join('\n')
+        const inner = htmlDepth < 3 ? renderMarkdown(rest, { ...(base === undefined ? {} : { base }), htmlDepth: htmlDepth + 1 }) : []
+        blocks.push({
+          tag: 'blockquote',
+          className: `md-callout md-callout-${kind}`,
+          children: [
+            { tag: 'p', className: 'md-callout-title', children: [textNode(CALLOUT_LABELS[kind] ?? kind.toUpperCase())] },
+            ...inner,
+          ],
+        })
+      } else {
+        const inner = htmlDepth < 3
+          ? renderMarkdown(body.join('\n'), { ...(base === undefined ? {} : { base }), htmlDepth: htmlDepth + 1 })
+          : body.map(item => ({ tag: 'p', children: inlineNodes(item, base) }))
+        blocks.push({ tag: 'blockquote', children: inner })
+      }
       continue
     }
 
@@ -640,12 +775,25 @@ export function renderMarkdown(markdown: string, options: { readonly base?: stri
             const nested = renderList(cursor, item.indent)
             const last = own.at(-1)
             if (last !== undefined && !('text' in last) && last.tag === 'li') {
-              own[own.length - 1] = { tag: 'li', children: [...(last.children ?? []), { tag: ordered ? 'ol' : 'ul', children: nested.nodes }] }
+              own[own.length - 1] = { ...last, children: [...(last.children ?? []), { tag: ordered ? 'ol' : 'ul', children: nested.nodes }] }
             }
             cursor = nested.next
             continue
           }
-          own.push({ tag: 'li', children: inlineNodes(item.text, base) })
+          const task = /^\[([ xX])\]\s+(.*)$/u.exec(item.text)
+          if (task !== null) {
+            const checked = (task[1] ?? '').toLowerCase() === 'x'
+            own.push({
+              tag: 'li',
+              className: checked ? 'md-task-item md-task-checked' : 'md-task-item',
+              children: [
+                { tag: 'span', className: checked ? 'md-task-box is-checked' : 'md-task-box', children: [textNode(checked ? '✓' : '')] },
+                ...inlineNodes(task[2] ?? '', base),
+              ],
+            })
+          } else {
+            own.push({ tag: 'li', children: inlineNodes(item.text, base) })
+          }
           cursor += 1
         }
         return { nodes: own, next: cursor }
@@ -658,7 +806,15 @@ export function renderMarkdown(markdown: string, options: { readonly base?: stri
     while (index < lines.length) {
       const current = lines[index] ?? ''
       if (current.trim() === '') break
-      if (/^(#{1,6})\s+/u.test(current) || /^\s*```/u.test(current) || /^\s*>/u.test(current) || /^(\s*)([-*+]|\d+[.)])\s+/u.test(current)) break
+      if (
+        /^(#{1,6})\s+/u.test(current)
+        || /^\s*(```+|~~~+)/u.test(current)
+        || /^\s*>/u.test(current)
+        || /^\s*<!--/u.test(current)
+        || /^\s*([-*_])\s*(\1\s*){2,}$/u.test(current)
+        || /^(\s*)([-*+]|\d+[.)])\s+/u.test(current)
+        || (current.includes('|') && index + 1 < lines.length && isTableDivider(lines[index + 1] ?? ''))
+      ) break
       paragraph.push(current.trim())
       index += 1
     }
@@ -775,7 +931,14 @@ export async function readPluginReadme(request: ReadmeRequest, deps: ReadmeDeps 
     }
     used += data.bytes
     inlined += 1
-    nodes = replaceAt(nodes, path, { tag: 'img', src: data.dataUrl, alt: node.alt ?? '' })
+    nodes = replaceAt(nodes, path, {
+      tag: 'img',
+      src: data.dataUrl,
+      alt: node.alt ?? '',
+      ...(node.width === undefined ? {} : { width: node.width }),
+      ...(node.height === undefined ? {} : { height: node.height }),
+      ...(node.align === undefined ? {} : { align: node.align }),
+    })
   }
 
   const bytes = Buffer.byteLength(found.markdown, 'utf8')

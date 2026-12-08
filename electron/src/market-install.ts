@@ -33,7 +33,7 @@ export interface ProfileManifest {
 /** Why pnpm said no, in a form the UI can explain. */
 export interface MarketFailure {
   /** Coarse category; `unknown` still carries the raw output. */
-  readonly kind: 'network' | 'registry' | 'build-permission' | 'store-mismatch' | 'not-found' | 'workspace' | 'unknown' | 'too-new' | 'not-a-plugin' | 'github'
+  readonly kind: 'network' | 'registry' | 'build-permission' | 'store-mismatch' | 'not-found' | 'workspace' | 'unknown' | 'too-new' | 'not-a-plugin' | 'github' | 'conversion'
   /** One line for the list row. */
   readonly message: string
   /** What the user can do about it, when we know. */
@@ -56,6 +56,12 @@ export interface MarketActionResult {
   readonly failure?: MarketFailure
   /** True when `dsh.profile.bundles` had to be changed to make the change effective. */
   readonly bundleRegistered: boolean
+  /** Present when a GitHub Agent Plugins repository was converted before installing. */
+  readonly conversion?: {
+    readonly skills: number
+    readonly agents: number
+    readonly warnings: readonly string[]
+  }
 }
 
 /**

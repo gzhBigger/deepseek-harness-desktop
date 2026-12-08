@@ -18,566 +18,1777 @@
     })()
   </script>
   <style>
-    /* Design tokens. Every colour, space, radius and duration below is referenced by name — the point
-       is that this window and the shell's other surfaces can be tuned in one place. */
+    /* ── Design Tokens (DSH bluish-neutral & DeepSeek Blue system) ──────────── */
     :root {
-      color-scheme: dark light;
+      color-scheme: dark;
 
-      --bg: oklch(19% 0.012 265);
-      --surface: oklch(23.5% 0.014 265);
-      --surface-2: oklch(27% 0.016 265);
-      --field: oklch(16.5% 0.012 265);
-      --line: oklch(33% 0.016 265);
-      --line-soft: oklch(27.5% 0.012 265);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace;
 
-      --fg: oklch(95% 0.008 265);
-      --fg-2: oklch(82% 0.012 265);
-      --muted: oklch(68% 0.016 265);
-      --faint: oklch(57% 0.014 265);
+      --bg: #151517;
+      --bg-rail: #1a1b1e;
+      --surface: #1f2024;
+      --surface-hover: #25262b;
+      --surface-elevated: #2a2b31;
+      --bg-module: #232429;
+      --field: #1a1b1f;
+      --code-bg: #17181c;
+      --code-head: #202127;
 
-      --accent: oklch(66% 0.16 265);
-      --accent-ink: oklch(17% 0.02 265);
-      --ok: oklch(76% 0.14 155);
-      --warn: oklch(82% 0.13 85);
-      --danger: oklch(72% 0.16 25);
+      --border-l1: rgba(255, 255, 255, 0.06);
+      --border-l2: rgba(255, 255, 255, 0.11);
+      --border-l3: rgba(255, 255, 255, 0.16);
+      --border-hover: rgba(255, 255, 255, 0.28);
 
-      --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 22px;
-      --r-sm: 6px; --r-md: 10px; --r-pill: 999px;
+      --fg: #f5f6f8;
+      --fg-2: #cfd3da;
+      --muted: #969ca6;
+      --faint: #6c727c;
 
-      --t-xs: 11px; --t-sm: 12px; --t-md: 13px; --t-lg: 15px; --t-xl: 17px;
-      --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+      --brand: #6ea4ff;
+      --brand-text: #8fb8ff;
+      --brand-soft: rgba(110, 164, 255, 0.13);
+      --brand-border: rgba(110, 164, 255, 0.30);
 
-      --ease: cubic-bezier(.2, .7, .3, 1);
+      --btn-primary-bg: #f5f6f8;
+      --btn-primary-fg: #0f1115;
+      --btn-primary-hover: #ffffff;
+
+      --ok: #4ed17e;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --ok-border: rgba(78, 209, 126, 0.28);
+
+      --warn: #f7ad31;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(247, 173, 49, 0.28);
+
+      --danger: #f25a5a;
+      --danger-soft: rgba(242, 90, 90, 0.14);
+      --danger-border: rgba(242, 90, 90, 0.32);
+
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.14);
+      --violet-border: rgba(167, 139, 250, 0.28);
+
+      --hover-bg: rgba(255, 255, 255, 0.06);
+      --active-bg: rgba(255, 255, 255, 0.10);
+      --mask: rgba(0, 0, 0, 0.62);
+
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.24);
+      --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.22);
+      --shadow-dialog: 0 0 0 1px var(--border-l3), 0 24px 64px rgba(0, 0, 0, 0.56);
+
+      --r-xs: 5px;
+      --r-sm: 8px;
+      --r-md: 12px;
+      --r-lg: 16px;
+      --r-xl: 20px;
+      --r-pill: 999px;
+
+      --t-xs: 11px;
+      --t-sm: 12.5px;
+      --t-md: 13.5px;
+      --t-lg: 15px;
+
+      --ease: cubic-bezier(0.4, 0, 0.2, 1);
       --dur: 140ms;
     }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: oklch(98% 0.004 265);
-        --surface: oklch(100% 0 0);
-        --surface-2: oklch(96.5% 0.006 265);
-        --field: oklch(100% 0 0);
-        --line: oklch(87% 0.01 265);
-        --line-soft: oklch(92% 0.008 265);
 
-        --fg: oklch(25% 0.02 265);
-        --fg-2: oklch(38% 0.02 265);
-        --muted: oklch(52% 0.02 265);
-        --faint: oklch(62% 0.018 265);
+    :root[data-theme="light"] {
+      color-scheme: light;
 
-        --accent: oklch(52% 0.16 265);
-        --accent-ink: oklch(99% 0.005 265);
-        --ok: oklch(52% 0.13 155);
-        --warn: oklch(56% 0.13 75);
-        --danger: oklch(52% 0.17 25);
-      }
+      --bg: #ffffff;
+      --bg-rail: #f7f8fa;
+      --surface: #ffffff;
+      --surface-hover: #fafafa;
+      --surface-elevated: #ffffff;
+      --bg-module: #f2f4f7;
+      --field: #ffffff;
+      --code-bg: #f6f8fb;
+      --code-head: #edf0f5;
+
+      --border-l1: rgba(15, 17, 21, 0.06);
+      --border-l2: rgba(15, 17, 21, 0.10);
+      --border-l3: rgba(15, 17, 21, 0.15);
+      --border-hover: rgba(15, 17, 21, 0.28);
+
+      --fg: #0f1115;
+      --fg-2: #3b4048;
+      --muted: #61666b;
+      --faint: #81868f;
+
+      --brand: #4176e6;
+      --brand-text: #2f5bbf;
+      --brand-soft: #edf3fe;
+      --brand-border: #c5d9ff;
+
+      --btn-primary-bg: #0f1115;
+      --btn-primary-fg: #ffffff;
+      --btn-primary-hover: #2d3036;
+
+      --ok: #166534;
+      --ok-soft: #e6faed;
+      --ok-border: #b6ebc9;
+
+      --warn: #b45309;
+      --warn-soft: #fef5e7;
+      --warn-border: #fad99c;
+
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+
+      --violet: #6d28d9;
+      --violet-soft: #f3e8ff;
+      --violet-border: #ddd6fe;
+
+      --hover-bg: rgba(38, 49, 72, 0.06);
+      --active-bg: rgba(38, 49, 72, 0.10);
+      --mask: rgba(15, 17, 21, 0.36);
+
+      --shadow-sm: 0 1px 3px rgba(15, 17, 21, 0.06), 0 0 0 1px var(--border-l2);
+      --shadow-card: 0 6px 20px rgba(15, 17, 21, 0.06);
+      --shadow-dialog: 0 0 0 1px var(--border-l2), 0 24px 64px rgba(15, 17, 21, 0.18);
     }
 
     * { box-sizing: border-box; }
-    /* `hidden` must win. The UA rule `[hidden] { display: none }` loses to any author `display:` —
-       which is how a `display: flex` toolbar stayed on screen while the installed view was showing. */
+    /* `hidden` must win over any author `display: flex|grid` rule. */
     [hidden] { display: none !important; }
-    html, body { height: 100%; overflow-x: clip; }
+    html, body { height: 100%; overflow: hidden; }
     body {
-      margin: 0; display: flex; flex-direction: column;
-      background: var(--bg); color: var(--fg);
-      font: var(--t-md)/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-      user-select: text;
-    }
-    /* Interactive chrome stays unselectable; everything else can be copied. */
-    button, summary, .tab, .tabs, .card-actions { user-select: none; }
-
-    /* ── chrome ─────────────────────────────────────────────────────────────── */
-    .topbar { flex: none; display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4) 0; }
-    .topbar h1 { margin: 0; font-size: var(--t-lg); font-weight: 600; letter-spacing: .2px; flex: none; }
-    .profile {
-      flex: 1; min-width: 0; color: var(--faint); font: var(--t-xs)/1.4 var(--mono);
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
-      user-select: text;
-    }
-
-    .tabs { flex: none; display: inline-flex; gap: 2px; padding: var(--s3) var(--s4) var(--s3); }
-    .tab {
-      padding: 4px 14px; border-radius: var(--r-pill); border: 1px solid transparent;
-      background: transparent; color: var(--muted); font-weight: 500;
-    }
-    .tab[aria-selected="true"] { background: var(--surface-2); border-color: var(--line-soft); color: var(--fg); }
-
-    .toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: 0 var(--s4) var(--s2); }
-    .toolbar .grow { flex: 1 1 auto; }
-    .sort { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-sm); }
-    .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--t-sm); }
-    .pager { display: inline-flex; align-items: center; gap: var(--s1); }
-    .pager span { color: var(--faint); font-size: var(--t-xs); min-width: 74px; text-align: right; }
-
-    .catbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 var(--s4) var(--s2); overflow-x: auto; scrollbar-width: thin; }
-    .catbar::-webkit-scrollbar { height: 6px; }
-    .catbar .catlabel { flex: none; color: var(--faint); font-size: var(--t-xs); margin-right: 2px; }
-
-    .statusline { flex: none; display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4) var(--s2); color: var(--faint); font-size: var(--t-xs); }
-    .statusline .grow { flex: 1; }
-    .statusline b { color: var(--muted); font-weight: 500; }
-
-    /* ── controls ───────────────────────────────────────────────────────────── */
-    button {
-      font: inherit; padding: 5px 12px; cursor: pointer;
-      color: var(--fg); background: var(--surface-2);
-      border: 1px solid var(--line-soft); border-radius: var(--r-sm);
-      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
-    }
-    button:hover:not(:disabled) { border-color: var(--accent); }
-    button:active:not(:disabled) { transform: translateY(1px); }
-    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    button:disabled { opacity: .45; cursor: default; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-    button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
-    button.ghost:hover:not(:disabled) { background: var(--surface); color: var(--fg); border-color: var(--line-soft); }
-
-    input[type="search"], select {
-      font: inherit; color: var(--fg); background: var(--field);
-      border: 1px solid var(--line-soft); border-radius: var(--r-sm); padding: 5px 10px;
-    }
-    input[type="search"] { flex: 1 1 220px; min-width: 120px; }
-    input[type="search"]::placeholder { color: var(--faint); }
-    input[type="search"]:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    input[type="checkbox"] { accent-color: var(--accent); }
-
-    .chip {
-      flex: none; display: inline-flex; align-items: center; gap: 5px;
-      padding: 3px 10px; font: var(--t-sm)/1.4 inherit; cursor: pointer;
-      color: var(--fg-2); background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--r-pill);
-      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
-    }
-    .chip:hover { border-color: var(--accent); color: var(--fg); }
-    .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-    .chip small { color: inherit; opacity: .6; font-variant-numeric: tabular-nums; }
-
-    /* ── list ───────────────────────────────────────────────────────────────── */
-    main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--s4) var(--s2); }
-    .card {
-      border: 1px solid var(--line-soft); background: var(--surface);
-      border-radius: var(--r-md); padding: var(--s3) var(--s3) var(--s2); margin-bottom: var(--s2);
-      transition: border-color var(--dur) var(--ease);
-    }
-    .card:hover { border-color: var(--line); }
-    .card-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
-    .card-title { font-size: var(--t-md); font-weight: 600; overflow-wrap: anywhere; }
-    .card-meta { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: 3px; color: var(--muted); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
-    .card-desc {
-      margin: var(--s2) 0 0; color: var(--fg-2); font-size: var(--t-sm); user-select: text;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .card-actions { display: flex; gap: var(--s2); align-items: center; margin-top: var(--s3); }
-    .card-actions .here { color: var(--faint); font-size: var(--t-xs); margin-left: auto; }
-
-    .tag { font-size: var(--t-xs); line-height: 1.6; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: var(--r-pill); color: var(--muted); white-space: nowrap; }
-    .tag.ok { color: var(--ok); }
-    .tag.warn { color: var(--warn); }
-    .tag.danger { color: var(--danger); }
-    .tag.solid { background: var(--surface-2); }
-    .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: var(--s2); }
-
-    .state { padding: var(--s5) var(--s3); text-align: center; color: var(--faint); font-size: var(--t-sm); }
-    .skeleton { height: 66px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-soft); margin-bottom: var(--s2); }
-
-    /* ── failure / details ──────────────────────────────────────────────────── */
-    #failure { margin: 0 var(--s4) var(--s2); border: 1px solid var(--danger); border-radius: var(--r-md); padding: var(--s3); background: var(--surface); }
-    #failure[hidden] { display: none; }
-    #failure strong { color: var(--danger); }
-    #failure p { margin: 6px 0 0; color: var(--fg-2); font-size: var(--t-sm); user-select: text; }
-
-    details { margin: 0 var(--s4) var(--s2); }
-    summary { cursor: pointer; color: var(--muted); font-size: var(--t-sm); }
-    summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    /* Collapsed panels still have to say "there is something in here worth reading", in colour. */
-    summary.attention-danger { color: var(--danger); font-weight: 600; }
-    summary.attention-warn { color: var(--warn); font-weight: 600; }
-    summary.attention-ok { color: var(--muted); }
-    pre {
-      max-height: 220px; overflow: auto; margin: var(--s2) 0 0; padding: var(--s3);
-      background: var(--field); border: 1px solid var(--line-soft); border-radius: var(--r-sm);
-      font: var(--t-xs)/1.5 var(--mono); user-select: text; white-space: pre-wrap; word-break: break-all;
-    }
-    ul.skipped { margin: 6px 0 0 6px; padding: 0; list-style: none; color: var(--muted); font-size: var(--t-sm); }
-    ul.skipped li { margin-top: 2px; }
-
-    /* ── installed view ─────────────────────────────────────────────────────── */
-    #installed-view { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--s4) var(--s2); }
-    #installed-view .toolbar { padding: 0 0 var(--s2); }
-    #installed-view details { margin-inline: 0; }
-    #installed-view .card:last-child { margin-bottom: 0; }
-
-    footer {
-      flex: none; display: flex; align-items: center; gap: var(--s3);
-      padding: var(--s2) var(--s4) var(--s3); border-top: 1px solid var(--line-soft);
-      color: var(--muted); font-size: var(--t-sm);
-    }
-    footer .grow { flex: 1; }
-    #activity { color: var(--faint); font-size: var(--t-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
-
-    /* 安装进度条：一行、不跳动、可扫一眼知道"在解析还是在下东西"。 */
-    .progressbar {
-      display: flex; align-items: center; gap: var(--s3);
-      margin: 0 var(--s4) var(--s2); padding: var(--s2) var(--s3);
-      border: 1px solid var(--line); border-radius: var(--r-md);
-      background: var(--surface); font-size: var(--t-sm); color: var(--fg-2);
-    }
-    .progressbar .grow { flex: 1; }
-    .progressbar.failed { border-color: var(--danger); }
-    .progress-detail { color: var(--muted); direction: ltr; }
-    .progress-time { color: var(--faint); font-family: var(--mono); min-width: 52px; text-align: right; }
-    .spinner {
-      width: 12px; height: 12px; flex: none; border-radius: 50%;
-      border: 2px solid var(--line); border-top-color: var(--accent);
-      animation: spin 700ms linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    /* README 预览：单列、可滚、图片不出框。内容由主进程解析成白名单节点，这里只负责排版。 */
-    #readme-dialog {
-      width: min(760px, 92vw); max-height: 82vh; padding: 0; border: 1px solid var(--line);
-      border-radius: 12px; background: var(--surface); color: var(--fg); overflow: hidden;
-    }
-    #readme-dialog::backdrop { background: rgba(0, 0, 0, .55); }
-    #source-dialog, #github-dialog {
-      width: min(560px, 92vw); padding: var(--s4); border: 1px solid var(--line);
-      border-radius: 12px; background: var(--surface); color: var(--fg);
-    }
-    #source-dialog::backdrop, #github-dialog::backdrop { background: rgba(0, 0, 0, .55); }
-    #source-dialog .card-actions, #github-dialog .card-actions { justify-content: flex-end; }
-    .readme-bar {
-      display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4);
-      border-bottom: 1px solid var(--line-soft); position: sticky; top: 0; background: var(--surface); z-index: 1;
-    }
-    .readme-bar strong { font-size: var(--t-md); direction: ltr; }
-    .readme-bar .grow { flex: 1; }
-    .readme-body {
-      padding: var(--s4); overflow: auto; max-height: calc(82vh - 54px);
-      font-size: var(--t-sm); line-height: 1.65; word-break: break-word;
-    }
-    .readme-body h1, .readme-body h2, .readme-body h3, .readme-body h4 { margin: 1.1em 0 .5em; line-height: 1.3; }
-    .readme-body h1 { font-size: 1.5em; } .readme-body h2 { font-size: 1.28em; } .readme-body h3 { font-size: 1.1em; }
-    .readme-body p, .readme-body ul, .readme-body ol, .readme-body blockquote, .readme-body table { margin: .6em 0; }
-    .readme-body ul, .readme-body ol { padding-left: 1.4em; }
-    .readme-body li { margin: .25em 0; }
-    .readme-body img { max-width: 100%; height: auto; border-radius: 6px; display: inline-block; vertical-align: top; margin: .6em 0; }
-    .readme-body code { background: var(--surface-2); border-radius: 4px; padding: .1em .35em; font-family: var(--mono, monospace); font-size: .92em; direction: ltr; }
-    .readme-body pre { background: var(--surface-2); border-radius: 8px; padding: var(--s3); overflow: auto; }
-    .readme-body pre code { background: none; padding: 0; }
-    .readme-body blockquote { border-left: 3px solid var(--line); padding-left: var(--s3); color: var(--muted); }
-    .readme-body details { border: 1px solid var(--line-soft); border-radius: 8px; padding: var(--s2) var(--s3); margin: .6em 0; }
-    .readme-body summary { cursor: pointer; font-weight: 600; }
-    .readme-body figure { margin: .8em 0; }
-    .readme-body figcaption { color: var(--faint); font-size: var(--t-xs); }
-    .readme-body kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3em; font-size: .9em; }
-    .readme-body table { border-collapse: collapse; display: block; overflow: auto; }
-    .readme-body th, .readme-body td { border: 1px solid var(--line); padding: .3em .6em; }
-    .readme-body a { color: var(--accent, #6aa9ff); }
-    .readme-failure { color: var(--muted); }
-    .md-image-missing { color: var(--faint); font-size: var(--t-xs); }
-
-    @media (prefers-reduced-motion: reduce) {
-      * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
-    }
-
-    /* ── 2026 layout refresh ─────────────────────────────────────────────────
-       The old window was one long column: source, filters, cards, footer all
-       competed for the same scroll. The shell now has a stable source rail and
-       a card workspace, so the eye lands on the catalog instead of chrome. */
-    :root {
-      --bg: oklch(15.5% 0.018 255);
-      --bg-deep: oklch(12.5% 0.018 255);
-      --surface: oklch(20.5% 0.016 255);
-      --surface-2: oklch(24% 0.018 255);
-      --field: oklch(17% 0.016 255);
-      --line: oklch(32% 0.02 255);
-      --line-soft: oklch(26% 0.016 255);
-      --fg: oklch(96% 0.008 255);
-      --fg-2: oklch(84% 0.014 255);
-      --muted: oklch(70% 0.018 255);
-      --faint: oklch(57% 0.02 255);
-      --accent: oklch(82% 0.16 166);
-      --accent-ink: oklch(17% 0.03 166);
-      --accent-2: oklch(74% 0.12 235);
-      --ok: oklch(80% 0.14 155);
-      --warn: oklch(84% 0.12 86);
-      --danger: oklch(72% 0.15 24);
-      --s1: 4px; --s2: 8px; --s3: 12px; --s4: 18px; --s5: 28px;
-      --r-sm: 7px; --r-md: 14px; --r-lg: 20px; --r-pill: 999px;
-      --t-xs: 10.5px; --t-sm: 12px; --t-md: 13px; --t-lg: 15px; --t-xl: 30px;
-      color-scheme: dark;
-    }
-    body {
-      display: block; overflow: hidden;
+      margin: 0;
       background: var(--bg);
+      color: var(--fg);
+      font: 400 var(--t-md)/1.55 var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      user-select: text;
     }
+    button, summary, .tab, .tabs, .card-actions, .chip, .rail-toggle { user-select: none; }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-l3); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-hover); }
+
+    /* ── App Shell Grid ─────────────────────────────────────────────────────── */
     .app {
-      display: grid; grid-template-columns: 236px minmax(0, 1fr);
-      grid-template-rows: auto auto minmax(0, 1fr) auto;
-      block-size: 100dvh; min-block-size: 0;
+      display: grid;
+      grid-template-columns: 228px minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      block-size: 100dvh;
+      min-block-size: 0;
     }
     body[data-rail="collapsed"] .app { grid-template-columns: 54px minmax(0, 1fr); }
-    .topbar {
-      grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center;
-      gap: 20px; padding: 22px 26px 14px; border-block-end: 1px solid var(--line-soft);
-      background: var(--bg);
-    }
-    .title-lockup { display: flex; align-items: center; gap: 13px; min-inline-size: 0; }
-    .brand-mark {
-      inline-size: 34px; block-size: 34px; flex: none; border-radius: 11px;
-      background: var(--accent);
-      box-shadow: 0 0 0 1px oklch(100% 0 0 / .12) inset;
-      position: relative;
-    }
-    .brand-mark::after {
-      content: ""; position: absolute; inset: 10px;
-      border: 2px solid var(--accent-ink); border-radius: 5px;
-      border-block-start-color: transparent; rotate: -35deg;
-    }
-    .topbar h1 { margin: 0; font-size: 20px; font-weight: 680; letter-spacing: -.02em; line-height: 1.15; }
-    .eyebrow { margin: 3px 0 0; color: var(--faint); font: 600 9.5px/1.2 var(--mono); letter-spacing: .16em; }
-    .profile { color: var(--faint); font: var(--t-xs)/1.4 var(--mono); }
-    .topbar .profile { margin-inline-start: auto; }
-    .tabs {
-      grid-column: 1 / -1; grid-row: 2; box-sizing: border-box;
-      display: flex; gap: 18px; padding: 5px 26px 0;
-      margin-inline-start: 0; border-block-end: 1px solid var(--line-soft);
-      inline-size: 100%; background: transparent; border-radius: 0; box-shadow: none;
-    }
-    .tab {
-      padding: 7px 1px 11px; border: 0; border-block-end: 2px solid transparent;
-      border-radius: 0; background: transparent; color: var(--muted); font-weight: 550;
-    }
-    .tab:hover { color: var(--fg-2); }
-    .tab[aria-selected="true"] {
-      background: transparent; color: var(--fg);
-      border-block-end-color: var(--accent); box-shadow: none;
-    }
-    .rail {
-      position: relative; display: flex; flex-direction: column;
-      grid-column: 1; grid-row: 3; min-block-size: 0; overflow: hidden;
-      padding: 26px 20px 24px; border-inline-end: 1px solid var(--line-soft);
-      background: var(--bg-deep);
-    }
-    .rail-body { min-block-size: 0; flex: 1 1 auto; overflow: auto; scrollbar-gutter: stable; }
-    .rail-toggle {
-      position: absolute; inset-block-start: 24px; inset-inline-end: 14px; z-index: 1;
-      display: grid; place-items: center; inline-size: 28px; block-size: 28px;
-      padding: 0; border-radius: 50%; font-size: 16px; line-height: 1;
-      color: var(--muted); background: var(--surface); border-color: var(--line-soft);
-    }
-    .rail-toggle:hover:not(:disabled) { color: var(--fg); background: var(--surface-2); border-color: var(--line); }
-    .rail-collapsed-label { display: none; }
-    body[data-rail="collapsed"] .rail { padding: 22px 0; align-items: center; }
-    body[data-rail="collapsed"] .rail-toggle { position: static; margin: 0 auto; }
-    body[data-rail="collapsed"] .rail-body { display: none; }
-    body[data-rail="collapsed"] .rail-collapsed-label {
-      display: block; margin-block-start: 14px; color: var(--faint);
-      font: 600 10px/1 var(--mono); letter-spacing: .18em; writing-mode: vertical-rl;
-    }
-    .rail-heading h2 { margin: 7px 0 4px; font-size: 17px; letter-spacing: -.01em; }
-    .rail-heading p { margin: 0 0 22px; color: var(--muted); font-size: var(--t-sm); line-height: 1.65; }
-    #sourceRow {
-      display: flex; flex-direction: column; align-items: stretch; gap: 11px;
-      padding: 0; margin: 0;
-    }
-    .source-list-head {
-      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-      color: var(--faint); font-size: var(--t-xs);
-    }
-    .source-count { color: var(--faint); font: 10px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
-    .source-list { display: flex; flex-direction: column; gap: 4px; }
-    .source-item {
-      display: flex; flex-direction: column; align-items: stretch; gap: 2px;
-      inline-size: 100%; padding: 8px 10px; text-align: start;
-      color: var(--fg-2); background: transparent; border-color: transparent;
-    }
-    .source-item:hover:not(:disabled) { color: var(--fg); background: var(--surface); border-color: var(--line-soft); }
-    .source-item[aria-selected="true"] {
-      color: var(--fg); background: var(--surface-2); border-color: var(--accent);
-      box-shadow: inset 3px 0 0 var(--accent);
-    }
-    .source-item-title { font-size: var(--t-sm); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-    .source-item-url { color: var(--faint); font: 10.5px/1.4 var(--mono); overflow-wrap: anywhere; word-break: break-all; }
-    .source-item[aria-selected="true"] .source-item-url { color: var(--muted); }
-    .source-empty {
-      margin: 0; padding: 10px; color: var(--muted); font-size: var(--t-sm); line-height: 1.5;
-      border: 1px dashed var(--line-soft); border-radius: var(--r-sm);
-    }
-    .rail-actions { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
-    .rail-actions #source-add { grid-column: 1 / -1; }
-    .rail-actions button { inline-size: 100%; }
-    .rail-note {
-      display: flex; gap: 9px; margin-block-start: 24px; padding-block-start: 16px;
-      border-block-start: 1px solid var(--line-soft); color: var(--faint);
-      font-size: 11.5px; line-height: 1.55;
-    }
-    .rail-dot { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--accent); flex: none; margin-block-start: 5px; box-shadow: 0 0 12px var(--accent); }
-    .workspace {
-      grid-column: 2; grid-row: 3; min-inline-size: 0; min-block-size: 0;
-      display: flex; flex-direction: column; padding: 22px 26px 0;
-    }
-    .workspace > .toolbar, .workspace > .catbar, .workspace > .statusline { padding-inline: 0; }
-    .workspace > .toolbar:first-child { margin-block-end: 12px; }
-    .workspace input[type="search"] { min-block-size: 36px; flex: 1 1 280px; max-inline-size: 460px; }
-    .workspace button { min-block-size: 32px; }
-    .toolbar-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-inline-start: auto; }
-    .catbar {
-      padding-block: 2px 10px; gap: 7px; mask-image: linear-gradient(90deg, #000 92%, transparent);
-    }
-    .chip { padding: 5px 11px; background: oklch(22% 0.014 255 / .8); }
-    .catbar .catlabel { color: var(--faint); }
-    .statusline { padding-block: 3px 12px; }
-    .statusline b { color: var(--fg-2); }
-    main {
-      flex: 1 1 auto; min-block-size: 0; overflow: auto; padding: 0 2px 20px;
-      scrollbar-gutter: stable;
-    }
-    #list, #installed-list {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-      gap: 12px; align-content: start;
-    }
-    .card {
-      margin: 0; min-inline-size: 0; block-size: 100%;
-      display: flex; flex-direction: column; gap: 0;
-      border: 1px solid var(--line-soft); border-radius: var(--r-md);
-      background: var(--surface);
-      padding: 16px 16px 13px;
-      box-shadow: 0 1px 0 oklch(100% 0 0 / .03) inset;
-      transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
-    }
-    .card:hover { border-color: oklch(42% 0.035 220); transform: translateY(-1px); box-shadow: 0 12px 34px oklch(8% 0.02 255 / .22); }
-    .card-head { gap: 8px; align-items: flex-start; }
-    .card-mark {
-      inline-size: 31px; block-size: 31px; flex: none; display: grid; place-items: center;
-      border-radius: 9px; background: var(--surface-2);
-      color: var(--accent); font: 700 12px/1 var(--mono); border: 1px solid var(--line);
-    }
-    .card-title { flex: 1; min-inline-size: 0; font-size: 13.5px; line-height: 1.4; }
-    .card-meta { gap: 7px 12px; margin-block-start: 7px; line-height: 1.45; }
-    .card-desc { margin-block: 10px 0; color: var(--muted); line-height: 1.6; }
-    .card-actions { margin-block-start: auto; padding-block-start: 14px; gap: 7px; flex-wrap: wrap; }
-    .card-actions button { flex: 0 1 auto; }
-    .tag { background: oklch(25% 0.016 255); border-color: var(--line-soft); }
-    .tag.ok { color: var(--ok); }
-    .state { grid-column: 1 / -1; padding: 44px 16px; }
-    .skeleton { grid-column: 1 / -1; margin: 0; }
-    .progressbar, #failure, details { margin-inline: 0; }
-    .progressbar { margin-block: 0 12px; }
-    #installed-view { flex: 1 1 auto; min-block-size: 0; overflow: auto; padding: 0 2px 18px; }
-    #installed-view .toolbar { padding: 0 0 12px; }
-    footer {
-      grid-column: 1 / -1; grid-row: 4; padding: 13px 26px;
-      background: oklch(13% 0.018 255 / .82); backdrop-filter: blur(14px);
-    }
-    .count-chip { color: var(--fg-2); font-size: var(--t-xs); letter-spacing: .02em; }
-    #activity { max-inline-size: none; }
-    dialog { color: var(--fg); background: var(--surface); border-color: var(--line); }
-    #readme-dialog, #source-dialog, #github-dialog { border-radius: var(--r-lg); }
-    .readme-bar { background: oklch(20% 0.016 255); }
-    .readme-body { background: var(--bg); }
-    .theme-toggle {
-      flex: none; inline-size: 32px; block-size: 32px; padding: 0;
-      border-radius: 50%; color: var(--muted); background: var(--surface);
-      border: 1px solid var(--line-soft); font-size: 15px; line-height: 1;
-    }
-    .theme-toggle:hover { color: var(--fg); border-color: var(--accent); }
-
-    /* Light mode. The OS preference wins on first paint; the header toggle can
-       override it for this window and is remembered locally. */
-    :root[data-theme="light"] {
-      --bg: oklch(98% 0.004 250);
-      --bg-deep: oklch(95% 0.006 250);
-      --surface: oklch(100% 0 0);
-      --surface-2: oklch(96.5% 0.006 250);
-      --field: oklch(100% 0 0);
-      --line: oklch(84% 0.01 250);
-      --line-soft: oklch(91% 0.008 250);
-      --fg: oklch(24% 0.018 250);
-      --fg-2: oklch(38% 0.018 250);
-      --muted: oklch(50% 0.018 250);
-      --faint: oklch(60% 0.016 250);
-      --accent: oklch(62% 0.14 166);
-      --accent-ink: oklch(99% 0.004 166);
-      --accent-2: oklch(65% 0.12 235);
-      --ok: oklch(48% 0.13 155);
-      --warn: oklch(55% 0.13 80);
-      --danger: oklch(52% 0.17 25);
-      color-scheme: light;
-    }
-    :root[data-theme="light"] body { background: var(--bg); }
-    :root[data-theme="light"] .topbar { background: var(--bg); }
-    :root[data-theme="light"] .tabs {
-      background: transparent;
-    }
-    :root[data-theme="light"] .rail { background: var(--bg-deep); }
-    :root[data-theme="light"] footer {
-      background: oklch(96% 0.006 250 / .9);
-    }
-    :root[data-theme="light"] .card {
-      background: var(--surface);
-      box-shadow: 0 1px 0 oklch(100% 0 0 / .8) inset, 0 8px 24px oklch(30% 0.02 250 / .06);
-    }
-    :root[data-theme="light"] .card:hover {
-      border-color: var(--line);
-      box-shadow: 0 12px 34px oklch(30% 0.02 250 / .12);
-    }
-    :root[data-theme="light"] .chip { background: var(--surface-2); }
-    :root[data-theme="light"] .chip[aria-pressed="true"] {
-      background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
-    }
-    :root[data-theme="light"] .card-mark {
-      background: var(--surface-2);
-      color: oklch(45% 0.12 166);
-    }
-    :root[data-theme="light"] .tag { background: var(--surface-2); border-color: var(--line-soft); color: var(--muted); }
-    :root[data-theme="light"] .tag.ok { color: oklch(38% 0.12 155); border-color: oklch(82% 0.07 155); background: oklch(94% 0.04 155); }
-    :root[data-theme="light"] .readme-bar { background: var(--surface-2); }
-
-    @media (max-width: 980px) {
-      .app { grid-template-columns: 208px minmax(0, 1fr); }
-      .workspace { padding-inline: 18px; }
-      .topbar { padding-inline: 20px; }
-      .tabs { padding-inline: 20px; }
-    }
     body[data-view="installed"] .app { grid-template-columns: minmax(0, 1fr); }
     body[data-view="installed"] .rail { display: none; }
     body[data-view="installed"] .workspace { grid-column: 1 / -1; }
     body[data-view="installed"] main { display: none; }
+
+    /* ── Top Header (DSH Market Pro style) ─────────────────────────────────── */
+    .topbar {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 11px 22px;
+      border-block-end: 1px solid var(--border-l2);
+      background: var(--bg);
+      z-index: 10;
+    }
+    .title-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: none;
+    }
+    .brand-logo {
+      inline-size: 34px;
+      block-size: 34px;
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border-l3);
+      box-shadow: var(--shadow-sm);
+    }
+    .brand-logo svg { width: 22px; height: 22px; display: block; }
+    .brand-copy { display: flex; flex-direction: column; gap: 1px; }
+    .topbar h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--fg);
+    }
+    .eyebrow {
+      margin: 0;
+      color: var(--faint);
+      font: 600 9.5px/1.2 var(--mono);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    /* Segmented scope tabs (inspired by dsh-market-pro .scope-tabs) */
+    .tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: var(--r-md);
+      background: var(--bg-module);
+      border: 1px solid var(--border-l1);
+      flex: none;
+    }
+    .tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 13px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font: 500 13px/1 var(--font-sans);
+      cursor: pointer;
+      transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .tab:hover:not([aria-selected="true"]) {
+      color: var(--fg);
+      background: var(--hover-bg);
+    }
+    .tab[aria-selected="true"] {
+      background: var(--surface-elevated);
+      color: var(--fg);
+      font-weight: 600;
+      box-shadow: var(--shadow-sm);
+    }
+    body:not([data-ready]) .tab { transition: none; }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-inline-start: auto;
+      min-inline-size: 0;
+      flex: 1 1 auto;
+      justify-content: flex-end;
+    }
+    .profile {
+      max-inline-size: 320px;
+      min-inline-size: 0;
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      background: var(--bg-module);
+      border: 1px solid var(--border-l1);
+      color: var(--muted);
+      font: 11px/1.4 var(--mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      direction: rtl;
+      text-align: left;
+      user-select: text;
+    }
+    .theme-toggle {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      inline-size: 32px;
+      block-size: 32px;
+      padding: 0;
+      border-radius: 9px;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid var(--border-l2);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .theme-toggle:hover:not(:disabled) {
+      color: var(--fg);
+      background: var(--hover-bg);
+      border-color: var(--border-hover);
+    }
+
+    /* ── Left Source Rail ───────────────────────────────────────────────────── */
+    .rail {
+      position: relative;
+      grid-column: 1;
+      grid-row: 2;
+      display: flex;
+      flex-direction: column;
+      min-block-size: 0;
+      overflow: hidden;
+      padding: 18px 16px 16px;
+      border-inline-end: 1px solid var(--border-l2);
+      background: var(--bg-rail);
+    }
+    .rail-body {
+      display: flex;
+      flex-direction: column;
+      min-block-size: 0;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+    }
+    .rail-toggle {
+      position: absolute;
+      inset-block-start: 16px;
+      inset-inline-end: 12px;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      inline-size: 26px;
+      block-size: 26px;
+      padding: 0;
+      border-radius: 8px;
+      font-size: 15px;
+      line-height: 1;
+      color: var(--muted);
+      background: transparent;
+      border: 1px solid transparent;
+    }
+    .rail-toggle:hover:not(:disabled) {
+      color: var(--fg);
+      background: var(--hover-bg);
+      border-color: var(--border-l2);
+    }
+    .rail-collapsed-label { display: none; }
+    body[data-rail="collapsed"] .rail { padding: 16px 0; align-items: center; }
+    body[data-rail="collapsed"] .rail-toggle { position: static; margin: 0 auto; }
+    body[data-rail="collapsed"] .rail-body { display: none; }
+    body[data-rail="collapsed"] .rail-collapsed-label {
+      display: block;
+      margin-block-start: 14px;
+      color: var(--faint);
+      font: 600 10.5px/1 var(--font-sans);
+      letter-spacing: 0.22em;
+      writing-mode: vertical-rl;
+    }
+    .rail-heading { padding-inline-end: 26px; margin-block-end: 16px; }
+    .rail-heading h2 {
+      margin: 4px 0 5px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--fg);
+    }
+    .rail-heading p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+    #sourceRow {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      padding: 0;
+      margin: 0;
+    }
+    .source-list-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--faint);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .source-count {
+      color: var(--muted);
+      font: 500 11px/1.3 var(--mono);
+      font-variant-numeric: tabular-nums;
+      padding: 1px 6px;
+      border-radius: var(--r-pill);
+      background: var(--bg-module);
+    }
+    .source-list { display: flex; flex-direction: column; gap: 4px; }
+    .source-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      inline-size: 100%;
+      padding: 9px 11px;
+      text-align: start;
+      border-radius: var(--r-md);
+      color: var(--fg-2);
+      background: transparent;
+      border: 1px solid transparent;
+    }
+    .source-item:hover:not(:disabled) {
+      color: var(--fg);
+      background: var(--hover-bg);
+      border-color: transparent;
+    }
+    .source-item[aria-selected="true"] {
+      color: var(--fg);
+      background: var(--surface-elevated);
+      border-color: var(--border-l3);
+      box-shadow: var(--shadow-sm), inset 3px 0 0 var(--brand);
+    }
+    .source-item-title {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .source-item-url {
+      color: var(--faint);
+      font: 11px/1.4 var(--mono);
+      overflow-wrap: anywhere;
+      word-break: break-all;
+    }
+    .source-item[aria-selected="true"] .source-item-url { color: var(--muted); }
+    .source-empty {
+      margin: 0;
+      padding: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+      border: 1px dashed var(--border-l3);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      text-align: center;
+    }
+    .rail-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-block-start: 4px;
+    }
+    .rail-actions #source-add { grid-column: 1 / -1; }
+    .rail-actions button { inline-size: 100%; justify-content: center; }
+    .rail-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-block-start: auto;
+      padding-block-start: 16px;
+      margin-block-end: 2px;
+      border-block-start: 1px solid var(--border-l1);
+      color: var(--faint);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+    .live-dot {
+      inline-size: 6px;
+      block-size: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+      flex: none;
+      display: inline-block;
+    }
+    .rail-note .live-dot {
+      background: var(--brand);
+      margin-block-start: 5px;
+      box-shadow: 0 0 8px var(--brand);
+    }
+
+    /* ── Controls & Buttons ─────────────────────────────────────────────────── */
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font: 500 12.5px/1 var(--font-sans);
+      height: 32px;
+      padding: 0 12px;
+      cursor: pointer;
+      color: var(--fg);
+      background: var(--surface);
+      border: 1px solid var(--border-l3);
+      border-radius: var(--r-sm);
+      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), opacity var(--dur) var(--ease);
+    }
+    button:hover:not(:disabled) {
+      background: var(--hover-bg);
+      border-color: var(--border-hover);
+    }
+    button:active:not(:disabled) { opacity: 0.88; }
+    button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    button:disabled { opacity: 0.42; cursor: default; }
+
+    button.primary {
+      background: var(--btn-primary-bg);
+      border-color: transparent;
+      color: var(--btn-primary-fg);
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--btn-primary-hover);
+      border-color: transparent;
+    }
+    button.accent {
+      background: var(--brand-soft);
+      border-color: var(--brand-border);
+      color: var(--brand-text);
+      font-weight: 600;
+    }
+    button.accent:hover:not(:disabled) {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+    }
+    button.ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+    }
+    button.ghost:hover:not(:disabled) {
+      background: var(--hover-bg);
+      color: var(--fg);
+      border-color: transparent;
+    }
+    button.danger-ghost {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+    }
+    button.danger-ghost:hover:not(:disabled) {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: var(--danger-border);
+    }
+    button.compact {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
+
+    input[type="search"], input[type="url"], select {
+      font: 400 13px/1.4 var(--font-sans);
+      color: var(--fg);
+      background: var(--field);
+      border: 1px solid var(--border-l3);
+      border-radius: var(--r-md);
+      height: 36px;
+      padding: 0 12px;
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    input[type="search"]::placeholder, input[type="url"]::placeholder { color: var(--faint); }
+    input[type="search"]:focus-visible, input[type="url"]:focus-visible, select:focus-visible {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+    input[type="checkbox"] { accent-color: var(--brand); cursor: pointer; }
+
+    /* ── Workspace Area ─────────────────────────────────────────────────────── */
+    .workspace {
+      grid-column: 2;
+      grid-row: 2;
+      min-inline-size: 0;
+      min-block-size: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 18px 24px 0;
+      background: var(--bg);
+    }
+
+    .toolbar {
+      flex: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-block-end: 12px;
+    }
+    .toolbar .grow { flex: 1 1 auto; }
+
+    /* Search input box (inspired by dsh-market-pro .catalog-search) */
+    .search-box {
+      flex: 1 1 280px;
+      max-inline-size: 460px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 5px 0 12px;
+      background: var(--field);
+      border: 1px solid var(--border-l3);
+      border-radius: var(--r-md);
+      transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+    }
+    .search-box:focus-within {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+    .search-box svg {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      color: var(--faint);
+    }
+    .search-box input[type="search"] {
+      flex: 1;
+      min-inline-size: 80px;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    .search-box input[type="search"]:focus-visible { box-shadow: none; }
+    .search-kbd {
+      flex: none;
+      font: 500 11px/16px var(--mono);
+      color: var(--faint);
+      border: 1px solid var(--border-l2);
+      border-radius: 5px;
+      padding: 0 5px;
+      background: var(--bg-module);
+    }
+    .search-box #go {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+
+    .sort {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .sort select {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: var(--r-sm);
+      background: var(--bg-module);
+      border-color: var(--border-l2);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .sort select:hover { border-color: var(--border-hover); }
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-inline-start: auto;
+    }
+
+    /* Single-row horizontally scrollable category bar */
+    .catbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 2px 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      mask-image: linear-gradient(90deg, #000 94%, transparent);
+    }
+    .catbar::-webkit-scrollbar { height: 0; }
+    .catbar::-webkit-scrollbar-button { display: none; }
+    .catbar .catlabel {
+      flex: none;
+      color: var(--faint);
+      font-size: 11.5px;
+      font-weight: 500;
+      margin-inline-end: 2px;
+    }
+    .chip {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 29px;
+      padding: 0 11px;
+      font: 500 12.5px/1 var(--font-sans);
+      cursor: pointer;
+      color: var(--muted);
+      background: var(--bg-module);
+      border: 1px solid transparent;
+      border-radius: var(--r-pill);
+      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+    }
+    .chip:hover:not([aria-pressed="true"]) {
+      background: var(--hover-bg);
+      color: var(--fg);
+      border-color: var(--border-l2);
+    }
+    .chip[aria-pressed="true"] {
+      background: var(--btn-primary-bg);
+      border-color: transparent;
+      color: var(--btn-primary-fg);
+      font-weight: 600;
+    }
+    .chip small {
+      color: inherit;
+      opacity: 0.62;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Status line + pager */
+    .statusline {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 0 11px;
+      border-block-end: 1px solid var(--border-l1);
+      margin-block-end: 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .statusline .grow { flex: 1; }
+    .status-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-inline-size: 0;
+    }
+    .pager { display: inline-flex; align-items: center; gap: 4px; }
+    .pager span {
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      margin-inline-end: 4px;
+    }
+    .pager button { height: 26px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+
+    /* ── Progress Banner & Failure Panel ────────────────────────────────────── */
+    .progressbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-block-end: 12px;
+      padding: 9px 14px;
+      border: 1px solid var(--brand-border);
+      border-radius: var(--r-md);
+      background: var(--brand-soft);
+      font-size: 12.5px;
+      color: var(--fg);
+    }
+    .progressbar .grow { flex: 1; }
+    .progressbar.failed { border-color: var(--danger-border); background: var(--danger-soft); }
+    .progress-detail { color: var(--muted); direction: ltr; font-size: 12px; }
+    .progress-time {
+      color: var(--muted);
+      font: 500 11.5px/1 var(--mono);
+      font-variant-numeric: tabular-nums;
+      min-inline-size: 46px;
+      text-align: right;
+    }
+    .spinner {
+      width: 13px;
+      height: 13px;
+      flex: none;
+      border-radius: 50%;
+      border: 2px solid var(--border-l3);
+      border-top-color: var(--brand);
+      animation: spin 700ms linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #failure {
+      flex: none;
+      margin-block-end: 12px;
+      border: 1px solid var(--danger-border);
+      border-radius: var(--r-md);
+      padding: 13px 16px;
+      background: var(--danger-soft);
+    }
+    #failure strong { color: var(--danger); font-size: 13px; }
+    #failure p { margin: 5px 0 0; color: var(--fg-2); font-size: 12.5px; user-select: text; }
+    #failure .card-actions { border-top: 0; padding-top: 10px; margin-top: 0; justify-content: flex-start; }
+
+    /* ── Plugin Card Grid (DSH Market Pro editorial style) ──────────────────── */
+    main {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      overflow-y: auto;
+      padding: 2px 4px 22px 0;
+      scrollbar-gutter: stable;
+    }
+    #list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+      gap: 13px;
+      align-content: start;
+    }
+    #installed-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 13px;
+      align-content: start;
+    }
+
+    .card {
+      position: relative;
+      margin: 0;
+      min-inline-size: 0;
+      block-size: 100%;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      padding: 16px 16px 12px;
+      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+    }
+    .card:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-hover);
+      box-shadow: var(--shadow-card);
+      transform: translateY(-1px);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-block-end: 11px;
+    }
+    .card-mark {
+      inline-size: 36px;
+      block-size: 36px;
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--brand-soft);
+      color: var(--brand-text);
+      border: 1px solid var(--brand-border);
+      font: 700 14px/1 var(--mono);
+    }
+    .card-mark[data-tone="amber"] { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .card-mark[data-tone="green"] { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .card-mark[data-tone="violet"] { background: var(--violet-soft); color: var(--violet); border-color: var(--violet-border); }
+    .card-mark[data-tone="neutral"] { background: var(--bg-module); color: var(--fg-2); border-color: var(--border-l2); }
+    .card-mark[data-tone="danger"] { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-border); }
+
+    .card-top-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .card-stat {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      border-radius: var(--r-pill);
+      background: var(--bg-module);
+    }
+    .card-stat .star { color: var(--warn); font-size: 12px; }
+
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--fg);
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-subline {
+      margin: 3px 0 0;
+      color: var(--faint);
+      font: 11.5px/1.4 var(--mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      margin-block-start: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.45;
+    }
+    .card-desc {
+      margin: 9px 0 0;
+      color: var(--fg-2);
+      font-size: 12.5px;
+      line-height: 1.62;
+      user-select: text;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-block-start: 11px;
+    }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 18px;
+      padding: 1px 8px;
+      border: 1px solid var(--border-l1);
+      border-radius: var(--r-pill);
+      background: var(--bg-module);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .tag.outline { background: transparent; border-color: var(--border-l3); color: var(--muted); }
+    .tag.brand { background: var(--brand-soft); border-color: var(--brand-border); color: var(--brand-text); }
+    .tag.ok { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok); }
+    .tag.warn { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+    .tag.danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-block-start: auto;
+      padding-block-start: 11px;
+      margin-block-end: 0;
+      border-block-start: 1px solid var(--border-l1);
+    }
+    .card > .card-actions { margin-block-start: 14px; }
+    .card-body-spacer { flex: 1 1 auto; min-block-size: 2px; }
+    .card-ver {
+      color: var(--faint);
+      font: 11.5px/1.3 var(--mono);
+      font-variant-numeric: tabular-nums;
+      margin-inline-end: auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-inline-size: 46%;
+    }
+    .card-ver.installed-ver { color: var(--ok); }
+
+    /* Empty / Onboarding State (inspired by dsh-market-pro #subscribe) */
+    .state {
+      grid-column: 1 / -1;
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .subscribe-empty {
+      grid-column: 1 / -1;
+      margin: 12px auto;
+      max-inline-size: 780px;
+      inline-size: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 32px;
+      padding: 28px 30px;
+      border-radius: var(--r-xl);
+      background: var(--surface);
+      border: 1px solid var(--border-l2);
+      text-align: left;
+    }
+    .subscribe-copy h2 {
+      margin: 8px 0 10px;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      color: var(--fg);
+    }
+    .subscribe-copy h2 span { color: var(--brand-text); }
+    .subscribe-copy p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .subscribe-compat {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--faint);
+      margin-block-end: 18px;
+    }
+    .subscribe-steps { display: flex; flex-direction: column; }
+    .subscribe-step {
+      display: flex;
+      gap: 14px;
+      padding: 13px 0;
+      border-block-end: 1px solid var(--border-l1);
+    }
+    .subscribe-step:first-child { padding-block-start: 2px; }
+    .subscribe-step:last-child { border-block-end: 0; padding-block-end: 0; }
+    .step-number {
+      font: 600 11.5px/1 var(--mono);
+      color: var(--brand-text);
+      padding-block-start: 3px;
+      flex: none;
+    }
+    .subscribe-step h3 {
+      margin: 0 0 4px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--fg);
+    }
+    .subscribe-step p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    /* Loading Skeletons */
+    .skeleton {
+      height: 186px;
+      border-radius: var(--r-lg);
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface-hover) 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      border: 1px solid var(--border-l1);
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ── Installed View & Accordions ────────────────────────────────────────── */
+    #installed-view {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      overflow-y: auto;
+      padding: 0 4px 22px 0;
+      scrollbar-gutter: stable;
+    }
+    #installed-view .toolbar { margin-block-end: 14px; }
+    #installed-list { margin-block-end: 18px; }
+
+    .accordion {
+      margin: 10px 0;
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      padding: 10px 14px;
+    }
+    .accordion > summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .accordion > summary::-webkit-details-marker { display: none; }
+    .accordion > summary::after {
+      content: "▸";
+      color: var(--faint);
+      font-size: 12px;
+      transition: transform var(--dur) var(--ease);
+    }
+    .accordion[open] > summary::after { transform: rotate(90deg); }
+    .accordion > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+    summary.attention-danger { color: var(--danger); font-weight: 600; }
+    summary.attention-warn { color: var(--warn); font-weight: 600; }
+    summary.attention-ok { color: var(--muted); }
+    .accordion .card-actions { border-top: 0; padding-top: 10px; }
+
+    /* Scoped diagnostic/log pre (NEVER leaks into .readme-body pre!) */
+    .log-pre {
+      max-height: 240px;
+      overflow: auto;
+      margin: 10px 0 0;
+      padding: 12px;
+      background: var(--code-bg);
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-sm);
+      font: 11.5px/1.55 var(--mono);
+      color: var(--fg-2);
+      user-select: text;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #diagnose-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 10px;
+      margin-block-start: 10px;
+    }
+    ul.skipped {
+      margin: 8px 0 0;
+      padding: 0 0 0 16px;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+    ul.skipped li { margin-block-start: 3px; }
+
+    /* ── Footer ─────────────────────────────────────────────────────────────── */
+    footer {
+      grid-column: 1 / -1;
+      grid-row: 3;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 9px 22px;
+      border-block-start: 1px solid var(--border-l2);
+      background: var(--bg-rail);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    footer .grow { flex: 1; }
+    .count-chip {
+      color: var(--fg-2);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    #activity {
+      color: var(--muted);
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-inline-size: 55%;
+    }
+
+    /* ── Dialogs (README Reader + Source + GitHub) ──────────────────────────── */
+    dialog {
+      padding: 0;
+      border: 0;
+      color: var(--fg);
+      background: var(--surface-elevated);
+      box-shadow: var(--shadow-dialog);
+      overflow: hidden;
+    }
+    dialog::backdrop {
+      background: var(--mask);
+      backdrop-filter: blur(6px);
+    }
+
+    #source-dialog, #github-dialog {
+      width: min(540px, 92vw);
+      border-radius: var(--r-xl);
+    }
+    .dialog-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 15px 20px;
+      border-block-end: 1px solid var(--border-l2);
+      background: var(--surface);
+    }
+    .dialog-bar strong {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--fg);
+      direction: ltr;
+    }
+    .dialog-bar .grow { flex: 1; }
+    .dialog-content { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .dialog-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.65;
+    }
+    .dialog-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-block-start: 6px;
+    }
+    .dialog-footer .grow { flex: 1; }
+
+    /* ── First-Class README Reader Modal ────────────────────────────────────── */
+    #readme-dialog {
+      width: min(1020px, 92vw);
+      height: min(86vh, 840px);
+      border-radius: var(--r-xl);
+      background: var(--bg);
+    }
+    #readme-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    .readme-bar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 20px;
+      border-block-end: 1px solid var(--border-l2);
+      background: var(--bg-rail);
+    }
+    .readme-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-inline-size: 0;
+      flex: 1 1 auto;
+    }
+    .readme-bar-mark {
+      inline-size: 30px;
+      block-size: 30px;
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--brand-soft);
+      color: var(--brand-text);
+      border: 1px solid var(--brand-border);
+      font: 700 12px/1 var(--mono);
+    }
+    .readme-bar-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-inline-size: 0;
+    }
+    .readme-bar strong {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--fg);
+      direction: ltr;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .readme-bar .readme-meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.3;
+    }
+    .readme-bar .grow { flex: 0 0 auto; }
+    .readme-bar-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+
+    .readme-shell {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 216px;
+      overflow: hidden;
+    }
+    .readme-shell[data-toc="empty"] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .readme-shell[data-toc="empty"] .readme-toc { display: none; }
+
+    .readme-scroll {
+      min-block-size: 0;
+      overflow-y: auto;
+      padding: 28px 36px 52px;
+      scroll-behavior: smooth;
+      outline: none;
+    }
+    .readme-body {
+      max-inline-size: 740px;
+      margin-inline: auto;
+      font-size: 14px;
+      line-height: 1.75;
+      color: var(--fg-2);
+      word-break: break-word;
+    }
+
+    /* Sticky Right-hand Document Outline (TOC) */
+    .readme-toc {
+      min-block-size: 0;
+      overflow-y: auto;
+      padding: 22px 16px 28px;
+      border-inline-start: 1px solid var(--border-l1);
+      background: var(--bg-rail);
+    }
+    .readme-toc-title {
+      margin: 0 0 10px;
+      font: 600 10.5px/1.2 var(--mono);
+      letter-spacing: 0.1em;
+      color: var(--faint);
+      text-transform: uppercase;
+    }
+    .readme-toc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .readme-toc-item {
+      display: block;
+      inline-size: 100%;
+      height: auto;
+      padding: 5px 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font: 400 12px/1.45 var(--font-sans);
+      text-align: left;
+      justify-content: flex-start;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .readme-toc-item:hover {
+      background: var(--hover-bg);
+      color: var(--fg);
+      border-color: transparent;
+    }
+    .readme-toc-item[data-level="2"] { padding-inline-start: 14px; }
+    .readme-toc-item[data-level="3"] { padding-inline-start: 24px; font-size: 11.5px; color: var(--faint); }
+    .readme-toc-item.is-active {
+      background: var(--brand-soft);
+      color: var(--brand-text);
+      font-weight: 600;
+    }
+
+    /* ── README Markdown Typography ─────────────────────────────────────────── */
+    .readme-body > :first-child { margin-block-start: 0 !important; }
+    .readme-body h1,
+    .readme-body h2,
+    .readme-body h3,
+    .readme-body h4,
+    .readme-body h5,
+    .readme-body h6 {
+      color: var(--fg);
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.32;
+      scroll-margin-top: 20px;
+    }
+    .readme-body h1 {
+      font-size: 24px;
+      margin: 0 0 16px;
+      padding-block-end: 10px;
+      border-block-end: 1px solid var(--border-l2);
+    }
+    .readme-body h2 {
+      font-size: 18.5px;
+      margin: 28px 0 12px;
+      padding-block-end: 7px;
+      border-block-end: 1px solid var(--border-l1);
+    }
+    .readme-body h3 { font-size: 15.5px; margin: 22px 0 8px; }
+    .readme-body h4 { font-size: 14px; margin: 18px 0 6px; }
+    .readme-body h5, .readme-body h6 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); }
+
+    .readme-body p { margin: 0 0 13px; }
+    .readme-body strong { color: var(--fg); font-weight: 600; }
+    .readme-body del { color: var(--faint); }
+
+    .readme-body a {
+      color: var(--brand-text);
+      text-decoration: underline;
+      text-decoration-style: dotted;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--brand-border);
+      transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease);
+    }
+    .readme-body a:hover {
+      color: var(--brand);
+      text-decoration-style: solid;
+      text-decoration-color: var(--brand);
+    }
+
+    .readme-body hr {
+      border: 0;
+      height: 1px;
+      background: var(--border-l2);
+      margin: 24px 0;
+    }
+
+    /* Lists & GFM Task Lists */
+    .readme-body ul, .readme-body ol {
+      margin: 0 0 14px;
+      padding-inline-start: 22px;
+    }
+    .readme-body li { margin: 5px 0; }
+    .readme-body li > ul, .readme-body li > ol { margin: 5px 0 4px; }
+    .readme-body li.md-task-item {
+      list-style: none;
+      margin-inline-start: -22px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .readme-body .md-task-box {
+      flex: none;
+      inline-size: 16px;
+      block-size: 16px;
+      margin-block-start: 4px;
+      border-radius: 4px;
+      border: 1px solid var(--border-hover);
+      background: var(--field);
+      display: inline-grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      color: #ffffff;
+    }
+    .readme-body .md-task-box.is-checked {
+      background: var(--brand);
+      border-color: var(--brand);
+    }
+    .readme-body li.md-task-checked { color: var(--muted); }
+
+    /* Inline code */
+    .readme-body code {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      background: var(--bg-module);
+      border: 1px solid var(--border-l1);
+      border-radius: 5px;
+      padding: 1.5px 5.5px;
+      color: var(--fg);
+      direction: ltr;
+    }
+
+    /* Code blocks with header bar + copy button */
+    .readme-body .md-code-block {
+      margin: 14px 0 16px;
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-md);
+      background: var(--code-bg);
+      overflow: hidden;
+    }
+    .readme-body .md-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 10px 6px 14px;
+      background: var(--code-head);
+      border-block-end: 1px solid var(--border-l1);
+    }
+    .readme-body .md-code-lang {
+      font: 600 11px/1 var(--mono);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .readme-body .md-code-copy {
+      height: 24px;
+      padding: 0 9px;
+      font-size: 11.5px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+    }
+    .readme-body .md-code-copy:hover {
+      background: var(--hover-bg);
+      color: var(--fg);
+      border-color: var(--border-l2);
+    }
+    .readme-body .md-code-copy.copied {
+      color: var(--ok);
+      border-color: var(--ok-border);
+      background: var(--ok-soft);
+    }
+    .readme-body pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      background: transparent;
+      border: 0;
+      max-height: none;
+      white-space: pre;
+      word-break: normal;
+      font: 12.5px/1.62 var(--mono);
+      color: var(--fg);
+    }
+    .readme-body pre code {
+      background: none;
+      border: 0;
+      padding: 0;
+      border-radius: 0;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    /* Blockquotes & GitHub Callouts */
+    .readme-body blockquote {
+      margin: 14px 0 16px;
+      padding: 11px 16px;
+      border-inline-start: 3px solid var(--border-hover);
+      border-radius: 0 var(--r-sm) var(--r-sm) 0;
+      background: var(--bg-module);
+      color: var(--fg-2);
+    }
+    .readme-body blockquote > :last-child { margin-block-end: 0; }
+    .readme-body blockquote.md-callout {
+      border: 1px solid var(--border-l2);
+      border-inline-start: 3px solid var(--brand);
+      border-radius: var(--r-md);
+      background: var(--brand-soft);
+      padding: 12px 16px;
+    }
+    .readme-body blockquote.md-callout .md-callout-title {
+      margin: 0 0 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--brand-text);
+    }
+    .readme-body blockquote.md-callout-tip { border-color: var(--ok-border); border-inline-start-color: var(--ok); background: var(--ok-soft); }
+    .readme-body blockquote.md-callout-tip .md-callout-title { color: var(--ok); }
+    .readme-body blockquote.md-callout-important { border-color: var(--violet-border); border-inline-start-color: var(--violet); background: var(--violet-soft); }
+    .readme-body blockquote.md-callout-important .md-callout-title { color: var(--violet); }
+    .readme-body blockquote.md-callout-warning { border-color: var(--warn-border); border-inline-start-color: var(--warn); background: var(--warn-soft); }
+    .readme-body blockquote.md-callout-warning .md-callout-title { color: var(--warn); }
+    .readme-body blockquote.md-callout-caution { border-color: var(--danger-border); border-inline-start-color: var(--danger); background: var(--danger-soft); }
+    .readme-body blockquote.md-callout-caution .md-callout-title { color: var(--danger); }
+
+    /* Tables (inspired by dsh-market-pro .report-prose table) */
+    .readme-body .md-table-wrap {
+      margin: 16px 0 18px;
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      overflow-x: auto;
+    }
+    .readme-body table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.55;
+      text-align: left;
+    }
+    .readme-body thead th {
+      background: var(--bg-module);
+      color: var(--fg);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 9px 14px;
+      border-block-end: 1px solid var(--border-l2);
+      white-space: nowrap;
+    }
+    .readme-body td {
+      padding: 9px 14px;
+      border-block-end: 1px solid var(--border-l1);
+      vertical-align: top;
+      color: var(--fg-2);
+    }
+    .readme-body tbody tr:last-child td { border-block-end: 0; }
+    .readme-body tbody tr:hover td { background: var(--hover-bg); }
+
+    /* Details / Summary accordions inside README */
+    .readme-body details {
+      margin: 14px 0;
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      padding: 10px 14px;
+    }
+    .readme-body summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--fg);
+      font-size: 13.5px;
+    }
+    .readme-body details[open] > summary {
+      margin-block-end: 10px;
+      padding-block-end: 8px;
+      border-block-end: 1px solid var(--border-l1);
+    }
+
+    /* Images, Badge rows & Figures */
+    .readme-body img {
+      max-inline-size: 100%;
+      block-size: auto;
+      border-radius: var(--r-sm);
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .readme-body p.md-badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      margin: 10px 0 14px;
+    }
+    .readme-body p.md-badge-row[style*="text-align: center"] { justify-content: center; }
+    .readme-body p.md-badge-row img { border-radius: 4px; }
+    .readme-body p.md-badge-row a { text-decoration: none; display: inline-flex; align-items: center; }
+    .readme-body figure {
+      margin: 18px 0;
+      padding: 12px;
+      border: 1px solid var(--border-l2);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      text-align: center;
+    }
+    .readme-body figure img {
+      border-radius: 6px;
+      border: 1px solid var(--border-l1);
+    }
+    .readme-body figcaption {
+      margin-block-start: 8px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    /* Kbd */
+    .readme-body kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font: 500 11.5px/1.4 var(--mono);
+      color: var(--fg);
+      background: var(--bg-module);
+      border: 1px solid var(--border-l3);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      vertical-align: 1px;
+    }
+
+    .readme-failure {
+      margin: 0;
+      padding: 16px 18px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--border-l2);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .md-image-missing {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--bg-module);
+      border: 1px dashed var(--border-l3);
+      color: var(--faint);
+      font-size: 11.5px;
+    }
+    .readme-skeleton {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 8px 0;
+    }
+    .readme-skeleton-line {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface-hover) 50%, var(--surface) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    /* Reduced motion: one-shot animations jump to end state; progress spinner slows to 1.5s */
+    @media (prefers-reduced-motion: reduce) {
+      * { transition-duration: 1ms !important; animation-duration: 1ms !important; animation-iteration-count: 1 !important; }
+      .spinner { animation: spin 1.5s linear infinite !important; }
+    }
+
+    @media (max-width: 960px) {
+      .app { grid-template-columns: 214px minmax(0, 1fr); }
+      .workspace { padding-inline: 16px; }
+      .topbar { padding-inline: 16px; gap: 10px; }
+      .profile { max-inline-size: 160px; }
+      .subscribe-empty { grid-template-columns: 1fr; gap: 20px; }
+    }
+    @media (max-width: 840px) {
+      .readme-shell { grid-template-columns: minmax(0, 1fr); }
+      .readme-toc { display: none; }
+      .readme-scroll { padding: 20px 22px 36px; }
+    }
   </style>
 </head>
 <body>
 <div class="app">
   <header class="topbar">
     <div class="title-lockup">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <div>
+      <span class="brand-logo" aria-hidden="true">
+        <svg viewBox="8 8 22 22" fill="none">
+          <rect x="9" y="9" width="7.5" height="7.5" rx="2" fill="url(#dsh_m_blue)"></rect>
+          <rect x="19.5" y="9" width="7.5" height="7.5" rx="2" fill="url(#dsh_m_blue)" fill-opacity="0.86"></rect>
+          <rect x="9" y="19.5" width="7.5" height="7.5" rx="2" fill="url(#dsh_m_blue)" fill-opacity="0.86"></rect>
+          <path d="M23.25 18.2C23.48 18.2 23.68 18.36 23.74 18.58L24.38 20.92C24.57 21.62 25.12 22.17 25.82 22.36L28.16 23C28.38 23.06 28.54 23.26 28.54 23.5C28.54 23.74 28.38 23.94 28.16 24L25.82 24.64C25.12 24.83 24.57 25.38 24.38 26.08L23.74 28.42C23.68 28.64 23.48 28.8 23.25 28.8C23.02 28.8 22.82 28.64 22.76 28.42L22.12 26.08C21.93 25.38 21.38 24.83 20.68 24.64L18.34 24C18.12 23.94 17.96 23.74 17.96 23.5C17.96 23.26 18.12 23.06 18.34 23L20.68 22.36C21.38 22.17 21.93 21.62 22.12 20.92L22.76 18.58C22.82 18.36 23.02 18.2 23.25 18.2Z" fill="url(#dsh_m_teal)"></path>
+          <defs>
+            <linearGradient id="dsh_m_blue" x1="18" y1="9" x2="18" y2="27" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#69B9FF"></stop>
+              <stop offset="1" stop-color="#324DE2"></stop>
+            </linearGradient>
+            <linearGradient id="dsh_m_teal" x1="23.25" y1="18.2" x2="23.25" y2="28.8" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#45E7A4"></stop>
+              <stop offset="1" stop-color="#05909D"></stop>
+            </linearGradient>
+          </defs>
+        </svg>
+      </span>
+      <div class="brand-copy">
         <h1>插件市场</h1>
         <p class="eyebrow">DSH DESKTOP · EXTENSIONS</p>
       </div>
     </div>
-    <span class="profile" id="profile" title="当前 profile">…</span>
-    <button id="themeToggle" class="theme-toggle" type="button" aria-label="切换主题" title="切换主题">☀</button>
-  </header>
 
-  <nav class="tabs" role="tablist">
-    <button id="tab-market" class="tab" role="tab" aria-selected="true">插件市场</button>
-    <button id="tab-installed" class="tab" role="tab" aria-selected="false">已安装的插件</button>
-  </nav>
+    <nav class="tabs" role="tablist" aria-label="视图切换">
+      <button id="tab-market" class="tab" role="tab" aria-selected="true">插件市场</button>
+      <button id="tab-installed" class="tab" role="tab" aria-selected="false">已安装的插件</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="profile" id="profile" title="当前 profile">…</span>
+      <button id="themeToggle" class="theme-toggle" type="button" aria-label="切换主题" title="切换主题">☀</button>
+    </div>
+  </header>
 
   <aside class="rail market-only" aria-label="市场源管理">
     <button id="rail-toggle" class="rail-toggle" type="button" aria-expanded="true" aria-controls="rail-body" aria-label="收起市场源" title="收起市场源">‹</button>
     <span class="rail-collapsed-label" aria-hidden="true">市场源</span>
     <div class="rail-body" id="rail-body">
       <div class="rail-heading">
-        <span class="eyebrow">SOURCE</span>
+        <span class="eyebrow">DISCOVER FEED</span>
         <h2>市场源</h2>
         <p>添加官方 format 1 索引，或带 Star / 下载量的富目录。</p>
       </div>
 
       <!-- 市场源：用户添加的官方格式 index；没有内置源。源与解析结果都缓存在 profile 下，
            打开窗口先显示缓存，再在后台刷新。完整列出所有源，点选即切换。 -->
-      <div class="toolbar" id="sourceRow">
+      <div id="sourceRow">
         <div class="source-list-head">
           <span>所有市场源</span>
           <span id="source-count" class="source-count"></span>
@@ -585,155 +1796,181 @@
         <div id="source-list" class="source-list" role="listbox" aria-label="市场源"></div>
         <div class="rail-actions">
           <button id="source-add" class="primary">添加市场源…</button>
-          <button id="source-remove" class="ghost">移除</button>
           <button id="source-refresh" class="ghost">刷新</button>
+          <button id="source-remove" class="danger-ghost">移除</button>
         </div>
       </div>
 
       <div class="rail-note">
-        <span class="rail-dot" aria-hidden="true"></span>
-        Star / 下载量来自目录快照，不会逐仓库请求 GitHub。
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>Star / 下载量来自目录快照，不会逐仓库请求 GitHub。</span>
       </div>
     </div>
   </aside>
 
   <div class="workspace">
-  <!-- Market-only chrome. Everything here is hidden as a block when the installed view is showing,
-       which is what keeps that view free of sort/filter/pager controls. -->
-  <div class="toolbar market-only">
-    <input id="query" type="search" placeholder="筛选插件：名称 / 作者 / 分类 / 描述 / 能力" autocomplete="off" />
-    <button id="go" class="primary">筛选</button>
-    <label class="sort">排序
-      <select id="sort">
-        <option value="stars">最多 star</option>
-        <option value="downloads">下载最多</option>
-        <option value="added">最新收录</option>
-        <option value="name">名称</option>
-      </select>
-    </label>
-    <label class="check" id="clientOnlyRow" hidden><input id="clientOnly" type="checkbox" /> 只看带界面的</label>
-    <span class="grow"></span>
-    <div class="toolbar-actions">
-      <button id="github-open" class="ghost">从 GitHub 安装…</button>
-      <button id="registry-toggle" class="ghost">在 registry 里搜…</button>
-      <button id="catalog-reload" class="ghost">重新加载目录</button>
+    <!-- Market-only chrome. Everything here is hidden as a block when the installed view is showing. -->
+    <div class="toolbar market-only">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m16.5 16.5 4.5 4.5"></path>
+        </svg>
+        <input id="query" type="search" placeholder="筛选插件：名称 / 作者 / 分类 / 描述 / 能力" autocomplete="off" />
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        <button id="go" class="primary">筛选</button>
+      </div>
+      <label class="sort">排序
+        <select id="sort">
+          <option value="stars">最多 star</option>
+          <option value="downloads">下载最多</option>
+          <option value="added">最新收录</option>
+          <option value="name">名称</option>
+        </select>
+      </label>
+      <label class="check" id="clientOnlyRow" hidden><input id="clientOnly" type="checkbox" /> 只看带界面的</label>
+      <div class="toolbar-actions">
+        <button id="github-open" class="ghost">从 GitHub 安装…</button>
+        <button id="registry-toggle" class="ghost">在 registry 里搜…</button>
+        <button id="catalog-reload" class="ghost">重新加载目录</button>
+      </div>
     </div>
-  </div>
-  <div class="catbar market-only" id="chips"></div>
-  <div class="statusline market-only">
-    <span id="catalog-status">还没有市场源</span>
-    <span class="grow"></span>
-    <span class="pager">
-      <span id="pageInfo">第 1 页</span>
-      <button id="prev" class="ghost">上一页</button>
-      <button id="next" class="ghost">下一页</button>
-    </span>
-  </div>
 
-  <!-- 安装进度：两个视图共用。pnpm 跑起来以后每翻译出一句就更新这里，并显示已用时。 -->
-  <div id="progress" class="progressbar" hidden>
-    <span class="spinner" aria-hidden="true"></span>
-    <span id="progress-text">正在安装…</span>
-    <span class="grow"></span>
-    <span id="progress-detail" class="progress-detail"></span>
-    <span id="progress-time" class="progress-time">0.0s</span>
-  </div>
+    <div class="catbar market-only" id="chips"></div>
 
-  <main id="list"></main>
-
-  <div id="failure" hidden>
-    <strong id="failure-title"></strong>
-    <p id="failure-hint"></p>
-    <div class="card-actions">
-      <button id="copy">复制诊断信息</button>
-    </div>
-    <details id="raw-wrap" hidden>
-      <summary>pnpm 的完整输出</summary>
-      <pre id="raw"></pre>
-    </details>
-  </div>
-
-  <details id="skipped-wrap" class="market-only" hidden>
-    <summary id="skipped-summary"></summary>
-    <ul class="skipped" id="skipped"></ul>
-  </details>
-
-  <!-- The installed view: same profile, same window. Everything here answers "what do I already have,
-       is anything newer, and what happened the last time I installed something". -->
-  <section id="installed-view" hidden>
-    <div class="toolbar">
-      <button id="check" class="primary">检查全部</button>
+    <div class="statusline market-only">
+      <span class="status-meta">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span id="catalog-status">还没有市场源</span>
+      </span>
       <span class="grow"></span>
-      <span id="installed-count" class="profile" style="flex:none;direction:ltr"></span>
+      <span class="pager">
+        <span id="pageInfo">第 1 页</span>
+        <button id="prev" class="ghost">上一页</button>
+        <button id="next" class="ghost">下一页</button>
+      </span>
     </div>
-    <div id="installed-list"></div>
-    <!-- Both start collapsed: they are reference material, not the answer to "什么装坏了". Their
-         summaries carry the count and a colour, so "there is something worth reading" is still visible
-         at a glance — the reader decides whether to open them. -->
-    <details id="diagnose-wrap">
-      <summary id="diagnose-summary">冲突诊断</summary>
-      <div id="diagnose-list"></div>
+
+    <!-- 安装进度：两个视图共用。pnpm 跑起来以后每翻译出一句就更新这里，并显示已用时。 -->
+    <div id="progress" class="progressbar" hidden>
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="progress-text">正在安装…</span>
+      <span class="grow"></span>
+      <span id="progress-detail" class="progress-detail"></span>
+      <span id="progress-time" class="progress-time">0.0s</span>
+    </div>
+
+    <main id="list"></main>
+
+    <div id="failure" hidden>
+      <strong id="failure-title"></strong>
+      <p id="failure-hint"></p>
       <div class="card-actions">
-        <button id="refresh-diagnose">重新诊断</button>
-        <button id="copy-diagnose">复制诊断结果</button>
+        <button id="copy" class="compact">复制诊断信息</button>
       </div>
+      <details id="raw-wrap" class="accordion" hidden>
+        <summary>pnpm 的完整输出</summary>
+        <pre id="raw" class="log-pre"></pre>
+      </details>
+    </div>
+
+    <details id="skipped-wrap" class="accordion market-only" hidden>
+      <summary id="skipped-summary"></summary>
+      <ul class="skipped" id="skipped"></ul>
     </details>
-    <details id="log-wrap">
-      <summary id="log-summary">动作日志</summary>
-      <p class="card-meta" id="log-path"></p>
-      <pre id="log-entries"></pre>
-      <div class="card-actions">
-        <button id="refresh-log">刷新日志</button>
-        <button id="copy-log">复制日志</button>
+
+    <!-- The installed view: same profile, same window. -->
+    <section id="installed-view" hidden>
+      <div class="toolbar">
+        <button id="check" class="primary">检查全部</button>
+        <span class="grow"></span>
+        <span id="installed-count" class="profile" style="flex:none;direction:ltr"></span>
       </div>
-    </details>
-  </section>
+      <div id="installed-list"></div>
+      <details id="diagnose-wrap" class="accordion">
+        <summary id="diagnose-summary">冲突诊断</summary>
+        <div id="diagnose-list"></div>
+        <div class="card-actions">
+          <button id="refresh-diagnose" class="compact">重新诊断</button>
+          <button id="copy-diagnose" class="compact">复制诊断结果</button>
+        </div>
+      </details>
+      <details id="log-wrap" class="accordion">
+        <summary id="log-summary">动作日志</summary>
+        <p class="card-meta" id="log-path"></p>
+        <pre id="log-entries" class="log-pre"></pre>
+        <div class="card-actions">
+          <button id="refresh-log" class="compact">刷新日志</button>
+          <button id="copy-log" class="compact">复制日志</button>
+        </div>
+      </details>
+    </section>
   </div><!-- /.workspace -->
 
   <footer>
     <span id="count" class="count-chip">0 个插件</span>
     <span class="grow"></span>
     <span id="activity">就绪</span>
-    <button id="close">关闭</button>
+    <button id="close" class="compact ghost">关闭</button>
   </footer>
 
-  <dialog id="readme-dialog">
+  <dialog id="readme-dialog" aria-labelledby="readme-name">
     <div class="readme-bar">
-      <strong id="readme-name">README</strong>
-      <span id="readme-meta" class="card-meta"></span>
+      <div class="readme-title-wrap">
+        <span id="readme-mark" class="readme-bar-mark" aria-hidden="true">R</span>
+        <div class="readme-bar-text">
+          <strong id="readme-name">README</strong>
+          <span id="readme-meta" class="readme-meta"></span>
+        </div>
+      </div>
       <span class="grow"></span>
-      <button id="readme-close" class="ghost">关闭</button>
+      <div class="readme-bar-actions">
+        <button id="readme-install" class="primary compact" hidden>安装</button>
+        <button id="readme-close" class="ghost compact">关闭</button>
+      </div>
     </div>
-    <div id="readme-body" class="readme-body"></div>
+    <div id="readme-shell" class="readme-shell" data-toc="empty">
+      <div id="readme-scroll" class="readme-scroll" tabindex="-1">
+        <article id="readme-body" class="readme-body"></article>
+      </div>
+      <aside class="readme-toc" aria-label="文档目录">
+        <p class="readme-toc-title">文档目录</p>
+        <nav id="readme-toc-list" class="readme-toc-list"></nav>
+      </aside>
+    </div>
   </dialog>
 
-  <dialog id="source-dialog">
-    <div class="readme-bar">
+  <dialog id="source-dialog" aria-label="添加市场源">
+    <div class="dialog-bar">
       <strong>添加市场源</strong>
       <span class="grow"></span>
-      <button id="source-cancel" class="ghost">取消</button>
+      <button id="source-cancel" class="ghost compact">取消</button>
     </div>
-    <p class="card-meta">填写官方插件索引（index）的 http(s) 地址，例如 https://example.com/plugins.json。添加前会先读取并校验；失败不会保存。</p>
-    <input id="source-url" type="url" placeholder="https://example.com/plugins.json" autocomplete="off" style="width:100%;box-sizing:border-box" />
-    <p id="source-error" class="readme-failure" hidden></p>
-    <div class="card-actions">
-      <button id="source-submit" class="primary">读取并添加</button>
+    <div class="dialog-content">
+      <p class="dialog-desc">填写官方插件索引（index）的 http(s) 地址，例如 https://example.com/index.json 或 plugins.json。添加前会先读取并校验；失败不会保存。</p>
+      <input id="source-url" type="url" placeholder="https://example.com/index.json" autocomplete="off" style="width:100%" />
+      <p id="source-error" class="readme-failure" hidden></p>
+      <div class="dialog-footer">
+        <button id="source-submit" class="primary">读取并添加</button>
+      </div>
     </div>
   </dialog>
 
-  <dialog id="github-dialog">
-    <div class="readme-bar">
+  <dialog id="github-dialog" aria-label="从 GitHub 安装">
+    <div class="dialog-bar">
       <strong>从 GitHub 安装</strong>
       <span class="grow"></span>
-      <button id="github-cancel" class="ghost">取消</button>
+      <button id="github-cancel" class="ghost compact">取消</button>
     </div>
-    <p class="card-meta">填写 owner/repo 或完整仓库地址（可加 #ref）。安装前会先读取仓库，确认它声明了 dsh 字段；需要执行安装脚本时会再让你确认一次。</p>
-    <input id="github-input" type="search" placeholder="owner/repo 或 https://github.com/owner/repo（可加 #ref）" autocomplete="off" style="width:100%;box-sizing:border-box" />
-    <p id="github-status" class="readme-failure" hidden></p>
-    <div class="card-actions">
-      <button id="github-confirm" class="primary" hidden>确认执行安装脚本并安装</button>
-      <span class="grow"></span>
-      <button id="github-go" class="primary">检查并安装</button>
+    <div class="dialog-content">
+      <p class="dialog-desc">填写 owner/repo 或完整仓库地址（可加 #ref）。安装前会先读取仓库，确认它声明了 dsh 字段；Agent Plugins 仓库（plugin.json + skills/agents/resources）会自动转换成 DSH 插件后再安装；需要执行安装脚本时会再让你确认一次。</p>
+      <input id="github-input" type="search" placeholder="owner/repo 或 https://github.com/owner/repo（可加 #ref）" autocomplete="off" style="width:100%" />
+      <p id="github-status" class="readme-failure" hidden></p>
+      <div class="dialog-footer">
+        <button id="github-confirm" class="accent" hidden>确认执行安装脚本并安装</button>
+        <span class="grow"></span>
+        <button id="github-go" class="primary">检查并安装</button>
+      </div>
     </div>
   </dialog>
 </div><!-- /.app -->
@@ -747,8 +1984,42 @@
     let installed = new Map()
     let busy = false
     let lastDiagnostics = ''
+    let readmePrimaryAction = null
 
     function note(text) { el('activity').textContent = text }
+
+    function formatCompact(value) {
+      const n = Number(value) || 0
+      if (n >= 10000) return (n / 1000).toFixed(0) + 'k'
+      if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
+      return String(n)
+    }
+
+    function categoryTone(category, fallbackName) {
+      const key = String(category || '').toLowerCase()
+      if (/ui|design|visual|theme|media|vision/.test(key)) return 'amber'
+      if (/browser|web|integrat|share|im|chat|notify/.test(key)) return 'green'
+      if (/agent|workflow|multi|ai|llm|memory/.test(key)) return 'violet'
+      if (/util|tool|know|research|doc|data/.test(key)) return 'neutral'
+      const tones = ['brand', 'amber', 'green', 'violet', 'neutral']
+      let hash = 0
+      const seed = String(fallbackName || 'p')
+      for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0
+      return tones[hash % tones.length]
+    }
+
+    function categoryGlyph(category, title) {
+      const key = String(category || '').toLowerCase()
+      if (/ui|theme/.test(key)) return '◫'
+      if (/agent|workflow/.test(key)) return '↗'
+      if (/multi/.test(key)) return '⑂'
+      if (/dev|code|tool/.test(key)) return '⌘'
+      if (/media|vision|design/.test(key)) return '✳'
+      if (/integrat|share|im/.test(key)) return '⇄'
+      if (/know|research|doc/.test(key)) return '▤'
+      if (/web|browser/.test(key)) return '◎'
+      return String(title || '?').replace(/^@/, '').slice(0, 1).toUpperCase()
+    }
 
     /**
      * Tell the shell what actually got rendered.
@@ -765,11 +2036,6 @@
       }
     }
 
-    /**
-     * The two search modes rank by different things: the catalog has stars and download counts, the
-     * registry has relevance and freshness. Offering "最多 star" for a registry search silently sent
-     * the shell a sort it ignores, so the select follows the mode.
-     */
     function setSortOptions(next) {
       const select = el('sort')
       const options = next === 'registry'
@@ -787,33 +2053,75 @@
     }
 
     /** A card's skeleton, so market/installed/diagnosis cards look like one family. */
-    function cardShell(title, badges) {
+    function cardShell(title, badges, options) {
+      const opts = options || {}
       const card = document.createElement('article')
       card.className = 'card'
-      const head = document.createElement('div')
-      head.className = 'card-head'
+
+      const top = document.createElement('div')
+      top.className = 'card-top'
       const mark = document.createElement('span')
       mark.className = 'card-mark'
+      mark.dataset.tone = opts.tone || categoryTone(opts.category, title)
       mark.setAttribute('aria-hidden', 'true')
-      mark.textContent = String(title || '?').replace(/^@/, '').slice(0, 1).toUpperCase()
-      const name = document.createElement('span')
-      name.className = 'card-title'
-      name.textContent = title
-      head.append(mark, name)
+      mark.textContent = opts.glyph || categoryGlyph(opts.category, title)
+      top.append(mark)
+
+      const right = document.createElement('div')
+      right.className = 'card-top-right'
+      if (typeof opts.stars === 'number') {
+        const stat = document.createElement('span')
+        stat.className = 'card-stat'
+        stat.title = '仓库 Star：' + String(opts.stars)
+        const star = document.createElement('span')
+        star.className = 'star'
+        star.setAttribute('aria-hidden', 'true')
+        star.textContent = '★'
+        const num = document.createElement('span')
+        num.textContent = formatCompact(opts.stars)
+        stat.append(star, num)
+        right.append(stat)
+      }
+      if (typeof opts.downloads === 'number' && opts.downloads > 0) {
+        const dl = document.createElement('span')
+        dl.className = 'card-stat'
+        dl.title = '下载量：' + String(opts.downloads)
+        dl.textContent = '↓ ' + formatCompact(opts.downloads)
+        right.append(dl)
+      }
       for (const badge of badges || []) {
         const tag = document.createElement('span')
         tag.className = 'tag' + (badge.tone ? ' ' + badge.tone : '')
         tag.textContent = badge.text
-        head.append(tag)
+        right.append(tag)
       }
+      top.append(right)
+      card.append(top)
+
+      const head = document.createElement('div')
+      head.className = 'card-head'
+      const name = document.createElement('span')
+      name.className = 'card-title'
+      name.textContent = title
+      head.append(name)
       card.append(head)
+
+      if (opts.subline) {
+        const sub = document.createElement('p')
+        sub.className = 'card-subline'
+        sub.textContent = opts.subline
+        sub.title = opts.subline
+        card.append(sub)
+      }
       return card
     }
 
     function metaLine(card, parts) {
+      const clean = (parts || []).filter(Boolean)
+      if (clean.length === 0) return
       const meta = document.createElement('div')
       meta.className = 'card-meta'
-      for (const part of parts) {
+      for (const part of clean) {
         const span = document.createElement('span')
         span.textContent = part
         meta.append(span)
@@ -839,45 +2147,72 @@
       list.replaceChildren()
       for (const item of items) {
         const here = installed.get(item.name)
-        const badges = [{ text: here ? '已安装' : '未安装', tone: here ? 'ok' : undefined }]
-        if (item.client) badges.push({ text: '含界面' })
-        const card = cardShell(item.name, badges)
-        // 当前版本与可安装版本分开写：用户关心的是「我装的是哪个」和「这里能装到哪个」。
-        const versions = here
-          ? ['已装 ' + (here.version ? 'v' + here.version : '(版本未知)'), '最新 v' + item.version]
-          : ['最新 v' + item.version]
-        metaLine(card, [...versions, ...(item.keywords || [])].filter(Boolean))
+        const badges = [{ text: here ? '已安装' : '未安装', tone: here ? 'ok' : 'outline' }]
+        if (item.client) badges.push({ text: '含界面', tone: 'brand' })
+        const card = cardShell(item.name, badges, {
+          subline: item.spec || ('v' + item.version),
+        })
         if (item.description) {
           const description = document.createElement('p')
           description.className = 'card-desc'
           description.textContent = item.description
           card.append(description)
         }
+        if (item.keywords && item.keywords.length > 0) {
+          const tags = document.createElement('div')
+          tags.className = 'tags'
+          for (const kw of item.keywords.slice(0, 5)) {
+            const tag = document.createElement('span')
+            tag.className = 'tag'
+            tag.textContent = kw
+            tags.append(tag)
+          }
+          card.append(tags)
+        }
+        const spacer = document.createElement('div')
+        spacer.className = 'card-body-spacer'
+        card.append(spacer)
+
         const actions = document.createElement('div')
         actions.className = 'card-actions'
-        const label = here ? '重新安装' : '安装'
-        const installButton = document.createElement('button')
-        installButton.textContent = label
-        installButton.className = 'primary'
-        installButton.addEventListener('click', () => act('install', item.name, item.version))
-        actions.append(installButton)
+        const ver = document.createElement('span')
+        ver.className = 'card-ver' + (here ? ' installed-ver' : '')
+        ver.textContent = here
+          ? '已装 ' + (here.version ? 'v' + here.version : '(版本未知)') + ' · 最新 v' + item.version
+          : 'v' + item.version
+        ver.title = ver.textContent
+        actions.append(ver)
+
         const readmeButton = document.createElement('button')
+        readmeButton.className = 'ghost compact'
         readmeButton.textContent = 'README'
         readmeButton.title = '在线预览这个插件的 README（图片会一并加载）'
-        readmeButton.addEventListener('click', () => void openReadme({ name: item.name, version: item.version, url: item.url, spec: item.spec }))
+        readmeButton.addEventListener('click', () => void openReadme(
+          { name: item.name, version: item.version, url: item.url, spec: item.spec },
+          { label: here ? '重新安装' : '安装', run: () => act('install', item.name, item.version) },
+        ))
         actions.append(readmeButton)
+
         if (here && here.spec !== item.spec) {
           const updateButton = document.createElement('button')
+          updateButton.className = 'accent compact'
           updateButton.textContent = `更新到 ${item.version}`
           updateButton.addEventListener('click', () => act('update', item.name, item.version))
           actions.append(updateButton)
         }
         if (here) {
           const removeButton = document.createElement('button')
+          removeButton.className = 'danger-ghost compact'
           removeButton.textContent = '卸载'
           removeButton.addEventListener('click', () => act('uninstall', item.name))
           actions.append(removeButton)
         }
+        const installButton = document.createElement('button')
+        installButton.textContent = here ? '重新安装' : '安装'
+        installButton.className = here ? 'compact' : 'accent compact'
+        installButton.addEventListener('click', () => act('install', item.name, item.version))
+        actions.append(installButton)
+
         card.append(actions)
         list.append(card)
       }
@@ -902,8 +2237,6 @@
     }
 
     // ── 市场源目录（默认视图）──────────────────────────────────────────────
-    // Browsing, not searching: one request fills the list and the chips, and every later interaction
-    // (chip, sort, typing) is answered in this process.
     let mode = 'catalog'
     let catalog = { categories: [], entries: [], total: 0, page: 0, pageSize: 40, installed: [], updated: '' }
     let catalogQuery = ''
@@ -997,19 +2330,58 @@
       el('prev').disabled = true
       el('next').disabled = true
       el('chips').replaceChildren()
-      const empty = document.createElement('div')
-      empty.className = 'state'
-      const title = document.createElement('p')
-      title.textContent = '还没有添加市场源。'
+
+      const panel = document.createElement('section')
+      panel.className = 'subscribe-empty'
+
+      const copy = document.createElement('div')
+      copy.className = 'subscribe-copy'
+      const kicker = document.createElement('span')
+      kicker.className = 'eyebrow'
+      kicker.textContent = 'DISCOVER FEED · 接入指南'
+      const heading = document.createElement('h2')
+      heading.append(document.createTextNode('还没有添加市场源'))
+      const dot = document.createElement('span')
+      dot.textContent = '。'
+      heading.append(dot)
       const hint = document.createElement('p')
-      hint.className = 'card-meta'
-      hint.textContent = '添加官方 format 1 索引，或 awesome-dsh-plugin 的 plugins.json（带 Star/下载量）后，这里会显示可安装的插件。'
+      hint.textContent = '添加官方 format 1 索引，或 awesome-dsh-plugin 的 plugins.json（带 Star / 下载量）后，即可按分类浏览、预览 README 并一键安装插件。'
+      const compat = document.createElement('div')
+      compat.className = 'subscribe-compat'
+      const live = document.createElement('span')
+      live.className = 'live-dot'
+      compat.append(live, document.createTextNode('所有安装均通过桌面壳内置 pnpm 安全执行'))
       const add = document.createElement('button')
       add.className = 'primary'
       add.textContent = '添加市场源…'
       add.addEventListener('click', () => el('source-add').click())
-      empty.append(title, hint, add)
-      el('list').replaceChildren(empty)
+      copy.append(kicker, heading, hint, compat, add)
+
+      const steps = document.createElement('div')
+      steps.className = 'subscribe-steps'
+      const stepItems = [
+        ['01', '准备插件索引地址', '支持官方 format 1 索引（index.json）或带分类/Star 的目录文件（plugins.json）。'],
+        ['02', '校验并导入市场源', '点击「添加市场源…」，系统会自动读取并验证索引格式，失败不会污染本地配置。'],
+        ['03', '预览 README 并一键安装', '随时在左侧栏切换多个市场源，也可直接点上方「从 GitHub 安装…」或搜索 registry。'],
+      ]
+      for (const [num, title, desc] of stepItems) {
+        const row = document.createElement('div')
+        row.className = 'subscribe-step'
+        const badge = document.createElement('span')
+        badge.className = 'step-number'
+        badge.textContent = num
+        const text = document.createElement('div')
+        const h3 = document.createElement('h3')
+        h3.textContent = title
+        const p = document.createElement('p')
+        p.textContent = desc
+        text.append(h3, p)
+        row.append(badge, text)
+        steps.append(row)
+      }
+
+      panel.append(copy, steps)
+      el('list').replaceChildren(panel)
       report('rendered 0 cards (no sources)')
       note('就绪')
     }
@@ -1033,7 +2405,7 @@
 
     function showSkeletons(count) {
       list.replaceChildren()
-      const wanted = count === undefined ? 4 : count
+      const wanted = count === undefined ? 6 : count
       for (let index = 0; index < wanted; index++) {
         const block = document.createElement('div')
         block.className = 'skeleton'
@@ -1104,19 +2476,22 @@
         const npmName = entry.npm || ''
         const installedEntry = npmName === '' ? undefined : installed.get(npmName)
         const here = installedEntry !== undefined || (catalog.installed || []).indexOf(npmName) >= 0
-        const badges = []
-        if (entry.category) badges.push({ text: categoryLabel(entry.category) })
-        if (here) badges.push({ text: '已安装', tone: 'ok' })
-        const card = cardShell(entry.name, badges)
-        // 已装版本来自 profile 里真实的 package.json；目录里的 version 是「这里能装到哪个」。
-        metaLine(card, [
-          ...(here ? ['已装 ' + (installedEntry && installedEntry.version ? 'v' + installedEntry.version : '(版本未知)')] : []),
-          ...(entry.version ? ['最新 v' + String(entry.version)] : []),
-          '★ ' + String(entry.stars || 0),
-          '下载 ' + String(entry.downloads || 0),
-          ...(entry.owner ? [entry.owner] : []),
-          ...(entry.npm ? [] : ['仅 GitHub']),
-        ].filter(Boolean))
+
+        const topBadges = []
+        if (here) topBadges.push({ text: '已安装', tone: 'ok' })
+
+        const subParts = []
+        if (npmName && npmName !== entry.name) subParts.push(npmName)
+        if (entry.owner) subParts.push('@' + entry.owner)
+        if (!entry.npm) subParts.push('仅 GitHub')
+
+        const card = cardShell(entry.name, topBadges, {
+          category: entry.category,
+          stars: typeof entry.stars === 'number' ? entry.stars : 0,
+          downloads: typeof entry.downloads === 'number' ? entry.downloads : 0,
+          subline: subParts.join(' · '),
+        })
+
         const text = (entry.description && (entry.description.zh || entry.description.en)) || ''
         if (text) {
           const described = document.createElement('p')
@@ -1124,52 +2499,74 @@
           described.textContent = text
           card.append(described)
         }
+
+        const pillList = []
+        if (entry.category) pillList.push({ text: categoryLabel(entry.category), tone: '' })
+        if (entry.npm) pillList.push({ text: 'npm', tone: 'outline' })
+        else pillList.push({ text: 'GitHub', tone: 'outline' })
         if (entry.capabilities && entry.capabilities.length > 0) {
+          for (const capability of entry.capabilities) {
+            pillList.push({
+              text: capabilityText(capability),
+              tone: RISKY.has(capability) ? 'warn' : '',
+              title: '插件声明需要：' + capability,
+            })
+          }
+        }
+        if (pillList.length > 0) {
           const tags = document.createElement('div')
           tags.className = 'tags'
-          for (const capability of entry.capabilities) {
+          // 保持单行紧凑节奏：优先展示分类、来源与高风险权限，其余收纳进 `+N` 提示胶囊。
+          const orderedPills = [
+            ...pillList.slice(0, 2),
+            ...pillList.slice(2).sort((a, b) => (b.tone === 'warn' ? 1 : 0) - (a.tone === 'warn' ? 1 : 0)),
+          ]
+          const visible = orderedPills.slice(0, 4)
+          const hidden = orderedPills.slice(4)
+          for (const pill of visible) {
             const tag = document.createElement('span')
-            tag.className = 'tag' + (RISKY.has(capability) ? ' warn' : '')
-            tag.textContent = capabilityText(capability)
-            tag.title = '插件声明需要：' + capability
+            tag.className = 'tag' + (pill.tone ? ' ' + pill.tone : '')
+            tag.textContent = pill.text
+            if (pill.title) tag.title = pill.title
             tags.append(tag)
+          }
+          if (hidden.length > 0) {
+            const more = document.createElement('span')
+            more.className = 'tag outline'
+            more.textContent = '+' + String(hidden.length)
+            more.title = hidden.map(item => item.text).join(' · ')
+            tags.append(more)
           }
           card.append(tags)
         }
+
+        const spacer = document.createElement('div')
+        spacer.className = 'card-body-spacer'
+        card.append(spacer)
+
         const actions = document.createElement('div')
         actions.className = 'card-actions'
+
+        const verParts = []
+        if (here) verParts.push('已装 ' + (installedEntry && installedEntry.version ? 'v' + installedEntry.version : '未知'))
+        if (entry.version) verParts.push((here ? '最新 ' : '') + 'v' + String(entry.version))
+        const ver = document.createElement('span')
+        ver.className = 'card-ver' + (here ? ' installed-ver' : '')
+        ver.textContent = verParts.join(' · ') || (entry.owner || '')
+        ver.title = ver.textContent
+        actions.append(ver)
+
+        let readmeAction = null
         if (entry.npm) {
-          const installButton = document.createElement('button')
-          installButton.className = 'primary'
-          installButton.textContent = here ? '重新安装' : '安装'
-          installButton.addEventListener('click', () => act('install', entry.npm, entry.version || ''))
-          actions.append(installButton)
-          if (here) {
-            const removeButton = document.createElement('button')
-            removeButton.textContent = '卸载'
-            removeButton.addEventListener('click', () => act('uninstall', entry.npm))
-            actions.append(removeButton)
-          }
+          readmeAction = { label: here ? '重新安装' : '安装', run: () => act('install', entry.npm, entry.version || '') }
         } else if (entry.spec && entry.install) {
-          // 官方 Git index：publisher 固定了 commit（可能还有子目录），不能只按版本号猜。
-          const installButton = document.createElement('button')
-          installButton.className = 'primary'
-          installButton.textContent = here ? '重新安装（Git 固定提交）' : '安装（Git 固定提交）'
-          installButton.title = entry.spec
-          installButton.addEventListener('click', () => act('install', entry.name, entry.version || '', entry.spec))
-          actions.append(installButton)
+          readmeAction = { label: here ? '重新安装' : '安装', run: () => act('install', entry.name, entry.version || '', entry.spec) }
         } else {
-          // No npm mapping: the catalog's own install string (a release tarball URL or a `github:` spec)
-          // is the faithful choice; the repository URL is the fallback.
-          const fromGithub = document.createElement('button')
-          fromGithub.className = 'primary'
-          fromGithub.textContent = '从 GitHub 安装'
-          fromGithub.title = '这条目录只提供 GitHub 来源。安装前会先读取仓库，确认它确实声明了 dsh 字段'
-          fromGithub.addEventListener('click', () => void githubAction(entry.install || entry.url || entry.name, false))
-          actions.append(fromGithub)
+          readmeAction = { label: '从 GitHub 安装', run: () => void githubAction(entry.install || entry.url || entry.name, false) }
         }
-        card.append(actions)
+
         const readme = document.createElement('button')
+        readme.className = 'ghost compact'
         readme.textContent = 'README'
         readme.title = '在线预览这个插件的 README（图片会一并加载）'
         readme.addEventListener('click', () => void openReadme({
@@ -1177,8 +2574,39 @@
           ...(entry.version ? { version: String(entry.version) } : {}),
           ...(entry.url ? { url: entry.url } : {}),
           ...(entry.install ? { spec: entry.install } : {}),
-        }))
+        }, readmeAction))
         actions.append(readme)
+
+        if (entry.npm) {
+          if (here) {
+            const removeButton = document.createElement('button')
+            removeButton.className = 'danger-ghost compact'
+            removeButton.textContent = '卸载'
+            removeButton.addEventListener('click', () => act('uninstall', entry.npm))
+            actions.append(removeButton)
+          }
+          const installButton = document.createElement('button')
+          installButton.className = here ? 'compact' : 'accent compact'
+          installButton.textContent = here ? '重新安装' : '安装'
+          installButton.addEventListener('click', () => act('install', entry.npm, entry.version || ''))
+          actions.append(installButton)
+        } else if (entry.spec && entry.install) {
+          const installButton = document.createElement('button')
+          installButton.className = here ? 'compact' : 'accent compact'
+          installButton.textContent = here ? '重新安装（Git 固定提交）' : '安装（Git 固定提交）'
+          installButton.title = entry.spec
+          installButton.addEventListener('click', () => act('install', entry.name, entry.version || '', entry.spec))
+          actions.append(installButton)
+        } else {
+          const fromGithub = document.createElement('button')
+          fromGithub.className = 'accent compact'
+          fromGithub.textContent = '从 GitHub 安装'
+          fromGithub.title = '这条目录只提供 GitHub 来源。安装前会先读取仓库，确认它确实声明了 dsh 字段'
+          fromGithub.addEventListener('click', () => void githubAction(entry.install || entry.url || entry.name, false))
+          actions.append(fromGithub)
+        }
+
+        card.append(actions)
         list.append(card)
       }
     }
@@ -1193,7 +2621,7 @@
       catalogLoading = true
       mode = 'catalog'
       el('catalog-status').textContent = '正在加载' + (sourceName || '目录') + '…'
-      if (catalog.entries.length === 0) showSkeletons(4)
+      if (catalog.entries.length === 0) showSkeletons(6)
       try {
         const result = await api.browse({ source: sources.selected, query: catalogQuery, category: catalogCategory, sort: el('sort').value, page: page || 0, pageSize: catalog.pageSize, refresh: refresh === true })
         catalog = result
@@ -1214,7 +2642,6 @@
         renderChips()
         renderCatalog()
         report(`rendered ${catalog.entries.length} cards of ${catalog.total}`)
-        // The footer already states the count; the activity line is for transient work only.
         note('就绪')
       } catch (error) {
         el('catalog-status').textContent = sourceName + '加载失败：' + (error && error.message ? error.message : String(error))
@@ -1238,7 +2665,7 @@
         page.sort = el('sort').value
         page.clientOnly = el('clientOnly').checked
         note('正在查询 registry…（候选要逐个向 registry 确认，请稍候）')
-        showSkeletons(3)
+        showSkeletons(4)
         const result = await api.search({ query: el('query').value, from: page.from, pageSize: page.pageSize, sort: page.sort, clientOnly: page.clientOnly })
         if (!result.ok) {
           showFailure({ action: 'install', name: 'registry', spec: '', code: null, output: result.output || '', failure: result.failure })
@@ -1271,14 +2698,6 @@
       }
     }
 
-    /**
-     * Install from GitHub, in two steps when it matters.
-     *
-     * The repository is read first: one that is not a plugin is refused without touching the profile,
-     * and one whose manifest declares install scripts says so and waits for a second click, because
-     * those scripts execute on this machine. The dialog's status line explains the wait and the
-     * confirmation button changes when the manifest declares install scripts.
-     */
     let githubPending = ''
 
     function githubNote(text) {
@@ -1324,13 +2743,17 @@
             githubNote('不能安装：' + (inspected.reason || '仓库不可用'))
             return
           }
-          if (inspected.scripts && inspected.scripts.length > 0) {
-            githubPending = target
-            el('github-confirm').hidden = false
-            githubNote('注意：' + inspected.name + ' 会在你机器上执行安装脚本（' + inspected.scripts.join('、') + '）—— 确认无误请点右侧按钮')
-            return
+          if (inspected.agentPlugin === true) {
+            githubNote('检测到 Agent Plugins 仓库：将自动转换为 DSH 插件后安装 ' + inspected.name + ' …')
+          } else {
+            if (inspected.scripts && inspected.scripts.length > 0) {
+              githubPending = target
+              el('github-confirm').hidden = false
+              githubNote('注意：' + inspected.name + ' 会在你机器上执行安装脚本（' + inspected.scripts.join('、') + '）—— 确认无误请点下方按钮')
+              return
+            }
+            githubNote('正在从 GitHub 安装 ' + inspected.name + ' …')
           }
-          githubNote('正在从 GitHub 安装 ' + inspected.name + ' …')
         } else {
           githubNote('正在从 GitHub 安装（已确认安装脚本）…')
         }
@@ -1338,20 +2761,22 @@
         githubPending = ''
         beginProgress('正在从 GitHub 安装 ' + target + ' …')
         const result = await api.installGithub(target)
-        // pnpm is done here. The refresh below is only local state; hiding the progress bar now
-        // means a slow catalog reload can never make a finished install look stuck.
         endProgress()
         if (result.ok) {
           closeGithubDialog()
           el('failure').hidden = true
           await refreshInstalled()
-          // Do not reload the 5 MB catalog here: the installed set is all these cards need, and
-          // waiting for the catalog was what kept the action slot locked after a GitHub install.
           if (view === 'installed') await refreshInstalledView()
           else if (mode === 'catalog') renderCatalog()
           else render()
-          // After the refresh, like the registry path: otherwise its status line wins.
-          note(result.name + ' 已安装（重启应用后生效）')
+          if (result.conversion) {
+            const warning = result.conversion.warnings && result.conversion.warnings.length > 0
+              ? '（' + result.conversion.warnings.length + ' 条转换提示）'
+              : ''
+            note(result.name + ' 已转换并安装 ' + result.conversion.skills + ' 个技能' + warning + '（重启应用后生效）')
+          } else {
+            note(result.name + ' 已安装（重启应用后生效）')
+          }
         } else {
           showFailure(result)
           githubNote('安装失败：' + (result.failure && result.failure.message ? result.failure.message : '详情见下方'))
@@ -1367,8 +2792,6 @@
     }
 
     // ── 安装进度 ─────────────────────────────────────────────────────────
-    // 主进程把 pnpm 的每一行翻成 {phase, detail}，这里只负责文案、计时与显隐。一次安装可能要几十秒，
-    // 列表一动不动会让人以为点了个寂寞——进度条要回答的正是"它在动吗、动到哪一步了"。
     const PHASE_LABEL = { starting: '准备中', resolve: '解析依赖', download: '下载中', link: '安装中', done: '完成', failed: '失败' }
     let progressStarted = 0
     let progressTimer = null
@@ -1417,23 +2840,14 @@
         const result = spec
           ? await api.installSpec(name, spec)
           : await api.act(action, name, version)
-        // The action is over the moment pnpm exits. Everything below is a *refresh* and may take
-        // as long as the registry does; keeping the action timer running through it made a finished
-        // install look stuck at 3% for minutes. Late progress events are ignored via progressClosed.
         endProgress()
         if (result.ok) {
           el('failure').hidden = true
           note(`${name} ${action === 'uninstall' ? '已卸载' : '已安装'}（正在刷新列表…）`)
           await refreshInstalled()
-          // Keep whichever view is on screen current: the market's cards show installed state, and the
-          // installed view's versions + diagnosis change the moment a plugin is installed or removed.
-          // Doing this automatically is the difference between one click and two.
           if (view === 'installed') await refreshInstalledView()
-          // 本地重绘：已装状态来自刚刷新的 installed，没必要为了翻一个标记再拉一遍 5 MB 目录。
           else if (mode === 'catalog') renderCatalog()
           else render()
-          // …and only then say what happened: the refresh writes its own status line, and setting this
-          // before it meant every successful install ended with "就绪" instead of "已安装".
           note(`${name} ${action === 'uninstall' ? '已卸载' : '已安装'}（重启应用后生效）`)
         } else {
           showFailure(result)
@@ -1448,7 +2862,7 @@
       }
     }
 
-    // Which view is showing. The shell owns the menu, so it can switch us (插件 → 已安装的插件…).
+    // ── 视图切换与已安装视图 ─────────────────────────────────────────────
     let view = location.hash.replace('#', '') === 'installed' ? 'installed' : 'market'
     let updateStatuses = []
 
@@ -1456,7 +2870,6 @@
       view = next === 'installed' ? 'installed' : 'market'
       const onInstalled = view === 'installed'
       document.body.dataset.view = view
-      // Whole blocks, not individual inputs: hiding an input left its label ("排序") behind.
       for (const node of document.querySelectorAll('.market-only')) node.hidden = onInstalled
       el('list').hidden = onInstalled
       if (onInstalled) el('skipped-wrap').hidden = true
@@ -1470,20 +2883,32 @@
     function versionLine(entry) {
       if (entry.checking) return entry.current + '（正在检查…）'
       if (!entry.checked) return entry.current + '（尚未检查）'
-      if (entry.source !== 'registry') return entry.current + '（' + (entry.reason || '不是 registry 版本') + '）'
+      if (entry.source === 'other') return entry.current + '（' + (entry.reason || '不是 registry 版本') + '）'
       if (entry.reason) return entry.current + '（检查失败：' + entry.reason + '）'
-      if (entry.latest === undefined || entry.latest === '') return entry.current + '（registry 未报告最新版）'
+      if (entry.latest === undefined || entry.latest === '') {
+        return entry.current + (entry.source === 'agent-plugin' ? '（转换来源未报告版本）' : '（registry 未报告最新版）')
+      }
       if (entry.hasUpdate) return entry.current + ' → ' + entry.latest
-      return entry.current + '（已是最新）'
+      return entry.current + (entry.source === 'agent-plugin' ? '（转换插件已是最新）' : '（已是最新）')
     }
 
     function renderInstalled() {
       const host = el('installed-list')
       host.replaceChildren()
-      el('installed-count').textContent = updateStatuses.length === 0 ? '没有已安装的插件' : String(updateStatuses.length) + ' 个已安装'
+      const summaryText = updateStatuses.length === 0 ? '没有已安装的插件' : String(updateStatuses.length) + ' 个已安装'
+      el('installed-count').textContent = summaryText
+      if (view === 'installed') el('count').textContent = summaryText
+      if (updateStatuses.length === 0) {
+        const empty = document.createElement('div')
+        empty.className = 'state'
+        empty.textContent = '当前 profile 还没有安装任何插件。切换到「插件市场」即可探索与安装。'
+        host.append(empty)
+        return
+      }
       for (const entry of updateStatuses) {
         const failed = entry.checked && entry.reason !== undefined && entry.reason !== ''
-        const tone = entry.checking ? undefined : entry.hasUpdate ? 'warn' : entry.checked && entry.source === 'registry' && !failed ? 'ok' : undefined
+        const comparable = entry.source === 'registry' || entry.source === 'agent-plugin'
+        const tone = entry.checking ? 'brand' : entry.hasUpdate ? 'warn' : entry.checked && comparable && !failed ? 'ok' : 'outline'
         const badge = entry.checking
           ? '检查中…'
           : !entry.checked
@@ -1491,34 +2916,45 @@
             : entry.hasUpdate
               ? '有新版'
               : failed
-                ? entry.source === 'registry' ? '检查失败' : '无法比较'
-                : entry.source === 'registry'
+                ? comparable ? '检查失败' : '无法比较'
+                : comparable
                   ? '已最新'
                   : '无法比较'
-        const card = cardShell(entry.name, [{ text: badge, tone }])
-        metaLine(card, [versionLine(entry)])
+        const card = cardShell(entry.name, [{ text: badge, tone }], {
+          subline: versionLine(entry),
+        })
+        const spacer = document.createElement('div')
+        spacer.className = 'card-body-spacer'
+        card.append(spacer)
+
         const actions = document.createElement('div')
         actions.className = 'card-actions'
+        const readme = document.createElement('button')
+        readme.className = 'ghost compact'
+        readme.textContent = 'README'
+        readme.addEventListener('click', () => void openReadme({ name: entry.name, version: entry.current }))
+        actions.append(readme)
+
         const check = document.createElement('button')
+        check.className = 'compact'
         check.textContent = entry.checking ? '检查中…' : '检查更新'
         check.disabled = entry.checking
         check.addEventListener('click', () => void checkOne(entry.name))
         actions.append(check)
+
         if (entry.hasUpdate && entry.latest !== undefined) {
           const update = document.createElement('button')
-          update.className = 'primary'
+          update.className = 'accent compact'
           update.textContent = '更新到 ' + entry.latest
           update.addEventListener('click', () => void act('update', entry.name, entry.latest))
           actions.append(update)
         }
         const remove = document.createElement('button')
+        remove.className = 'danger-ghost compact'
         remove.textContent = '卸载'
         remove.addEventListener('click', () => void act('uninstall', entry.name))
         actions.append(remove)
-        const readme = document.createElement('button')
-        readme.textContent = 'README'
-        readme.addEventListener('click', () => void openReadme({ name: entry.name, version: entry.current }))
-        actions.append(readme)
+
         card.append(actions)
         host.append(card)
       }
@@ -1533,7 +2969,7 @@
         name,
         current: entry.current,
         hasUpdate: false,
-        source: 'other',
+        source: entry.source || 'other',
         reason: error instanceof Error ? error.message : String(error),
       }))
       const index = updateStatuses.findIndex(item => item.name === name)
@@ -1546,8 +2982,6 @@
 
     async function checkAllUpdates(onlyUnchecked = false) {
       if (updateStatuses.length === 0) {
-        // Auto-check runs right after refreshInstalledView(); refreshing again here would recurse
-        // forever when there are no installed plugins.
         if (!onlyUnchecked) await refreshInstalledView()
         return
       }
@@ -1563,7 +2997,6 @@
       const entries = result.entries || []
       const failures = entries.filter(entry => !entry.ok).length
       const summary = el('log-summary')
-      // Also collapsed by default, with the one fact that matters in the title: did anything fail?
       summary.textContent = entries.length === 0
         ? '动作日志：还没有记录'
         : '动作日志：最近 ' + String(entries.length) + ' 条' + (failures === 0 ? '，全部成功' : '，其中 ' + String(failures) + ' 次失败（点开查看）')
@@ -1585,14 +3018,16 @@
       const errors = diagnosis.filter(entry => entry.severity === 'error').length
       const warns = diagnosis.filter(entry => entry.severity === 'warn').length
       const summary = el('diagnose-summary')
-      // Stays collapsed: the summary carries the count and the colour, and the reader decides.
       summary.textContent = diagnosis.length === 0
         ? '冲突诊断：没有发现可证明的问题'
         : '冲突诊断：' + String(errors) + ' 个错误、' + String(warns) + ' 个警告，共 ' + String(diagnosis.length) + ' 条（点开查看）'
       summary.className = errors > 0 ? 'attention-danger' : warns > 0 ? 'attention-warn' : 'attention-ok'
       for (const entry of diagnosis) {
         const tone = entry.severity === 'error' ? 'danger' : entry.severity === 'warn' ? 'warn' : undefined
-        const card = cardShell(entry.subject, [{ text: entry.severity === 'error' ? '错误' : entry.severity === 'warn' ? '警告' : '提示', tone }])
+        const card = cardShell(entry.subject, [{ text: entry.severity === 'error' ? '错误' : entry.severity === 'warn' ? '警告' : '提示', tone }], {
+          tone: entry.severity === 'error' ? 'danger' : entry.severity === 'warn' ? 'amber' : 'neutral',
+          glyph: entry.severity === 'error' ? '!' : '⚠',
+        })
         metaLine(card, [entry.message])
         if (entry.hint) {
           const hint = document.createElement('p')
@@ -1622,30 +3057,60 @@
       }))
       renderInstalled()
       report(`rendered ${updateStatuses.length} installed cards`)
-      // Render the honest "未检查" state first, then check in the background. Each card keeps its
-      // own pending/result state, so opening the tab needs no second click and one slow registry
-      // cannot hold the other cards' results hostage.
       void checkAllUpdates(true)
       await refreshLog().catch(() => {})
       await refreshDiagnosis().catch(() => {})
       note('已安装 ' + String(updateStatuses.length) + ' 个插件')
     }
 
-    // ── README 预览 ─────────────────────────────────────────────────────
-    // 主进程把 README（Markdown 与内嵌 HTML）都解析成白名单节点，这里只做一件事：按 tag 建元素、
-    // 文本走 createTextNode。页面因此永远不把字符串当标记塞进 DOM。
+    // ── README 预览与渲染器 ──────────────────────────────────────────────
     const README_TAGS = new Set([
       'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code',
       'strong', 'em', 'del', 'hr', 'br', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
       'span', 'div', 'details', 'summary', 'figure', 'figcaption', 'kbd', 'sub', 'sup',
     ])
 
-    function buildReadmeNodes(parent, nodes) {
+    function slugifyHeading(text, seen) {
+      const base = String(text || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s-]/gu, '')
+        .replace(/\s+/gu, '-')
+        .replace(/-+/gu, '-') || 'section'
+      const count = seen.get(base) || 0
+      seen.set(base, count + 1)
+      return count === 0 ? base : base + '-' + String(count)
+    }
+
+    function isBadgeParagraph(element) {
+      if (element.tagName !== 'P') return false
+      const children = Array.from(element.childNodes)
+      let hasImage = false
+      for (const child of children) {
+        if (child.nodeType === 3) {
+          if (child.textContent && child.textContent.trim() !== '') return false
+          continue
+        }
+        if (child.nodeType !== 1) return false
+        if (child.tagName === 'IMG') { hasImage = true; continue }
+        if (child.tagName === 'A') {
+          const imgs = child.querySelectorAll('img')
+          if (imgs.length > 0 && child.textContent.trim() === '') { hasImage = true; continue }
+          return false
+        }
+        if (child.tagName === 'BR') continue
+        return false
+      }
+      return hasImage
+    }
+
+    function buildReadmeNodes(parent, nodes, context) {
       if (!Array.isArray(nodes)) return
       for (const node of nodes) {
         if (node === null || typeof node !== 'object') continue
         if (typeof node.text === 'string') { parent.append(document.createTextNode(node.text)); continue }
         if (typeof node.tag !== 'string' || !README_TAGS.has(node.tag)) continue
+
         if (node.tag === 'img') {
           if (typeof node.src !== 'string' || !node.src.startsWith('data:image/')) continue
           const image = document.createElement('img')
@@ -1656,11 +3121,71 @@
           parent.append(image)
           continue
         }
+
+        if (node.tag === 'pre') {
+          const wrap = document.createElement('div')
+          wrap.className = 'md-code-block'
+          const codeNode = Array.isArray(node.children) && node.children[0] && typeof node.children[0] === 'object' && node.children[0].tag === 'code'
+            ? node.children[0]
+            : null
+          const lang = codeNode && typeof codeNode.language === 'string' && /^[\w.+#-]+$/u.test(codeNode.language)
+            ? codeNode.language
+            : ''
+          const head = document.createElement('div')
+          head.className = 'md-code-head'
+          const langBadge = document.createElement('span')
+          langBadge.className = 'md-code-lang'
+          langBadge.textContent = lang || 'CODE'
+          const copyBtn = document.createElement('button')
+          copyBtn.type = 'button'
+          copyBtn.className = 'md-code-copy'
+          copyBtn.textContent = '复制'
+          head.append(langBadge, copyBtn)
+
+          const pre = document.createElement('pre')
+          if (Array.isArray(node.children)) buildReadmeNodes(pre, node.children, context)
+          copyBtn.addEventListener('click', async () => {
+            const raw = pre.textContent || ''
+            if (typeof api.copyDiagnostics === 'function') {
+              await api.copyDiagnostics(raw).catch(() => {})
+            }
+            copyBtn.textContent = '已复制 ✓'
+            copyBtn.classList.add('copied')
+            setTimeout(() => {
+              copyBtn.textContent = '复制'
+              copyBtn.classList.remove('copied')
+            }, 1600)
+          })
+          wrap.append(head, pre)
+          parent.append(wrap)
+          continue
+        }
+
+        if (node.tag === 'table') {
+          const wrap = document.createElement('div')
+          wrap.className = 'md-table-wrap'
+          const table = document.createElement('table')
+          applyBox(table, node)
+          if (Array.isArray(node.children)) buildReadmeNodes(table, node.children, context)
+          wrap.append(table)
+          parent.append(wrap)
+          continue
+        }
+
         const element = document.createElement(node.tag)
-        if (node.tag === 'a' && typeof node.href === 'string' && /^(https?:\/\/|#)/u.test(node.href)) {
+        if (node.tag === 'a' && typeof node.href === 'string' && /^(https?:\/\/|mailto:|#)/iu.test(node.href)) {
           element.href = node.href
-          element.target = '_blank'
-          element.rel = 'noreferrer noopener'
+          if (node.href.startsWith('#')) {
+            const anchorTarget = node.href.slice(1)
+            element.addEventListener('click', event => {
+              event.preventDefault()
+              const dest = el('readme-body').querySelector('[data-heading-id="' + CSS.escape(decodeURIComponent(anchorTarget).toLowerCase()) + '"]')
+              if (dest) dest.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            })
+          } else {
+            element.target = '_blank'
+            element.rel = 'noreferrer noopener'
+          }
         }
         if (typeof node.language === 'string' && /^[\w.+#-]+$/u.test(node.language)) {
           element.className = 'language-' + node.language
@@ -1669,12 +3194,23 @@
           element.className = node.className
         }
         applyBox(element, node)
-        if (Array.isArray(node.children)) buildReadmeNodes(element, node.children)
+        if (Array.isArray(node.children)) buildReadmeNodes(element, node.children, context)
+
+        if (node.tag === 'p' && isBadgeParagraph(element)) {
+          element.classList.add('md-badge-row')
+        }
+        if (context && /^h[1-3]$/u.test(node.tag)) {
+          const titleText = (element.textContent || '').trim()
+          if (titleText !== '') {
+            const slug = slugifyHeading(titleText, context.slugs)
+            element.dataset.headingId = slug
+            context.headings.push({ level: Number(node.tag.slice(1)), text: titleText, slug, element })
+          }
+        }
         parent.append(element)
       }
     }
 
-    /** 主进程只交出已经过白名单的排版属性：对齐、宽高、表格跨列、`<details open>`。 */
     function applyBox(element, node) {
       if (node.align === 'left' || node.align === 'center' || node.align === 'right') {
         element.style.textAlign = node.align
@@ -1685,14 +3221,72 @@
       if (node.tag === 'details' && node.open === true) element.open = true
     }
 
+    function renderReadmeSkeleton() {
+      const host = el('readme-body')
+      host.replaceChildren()
+      const box = document.createElement('div')
+      box.className = 'readme-skeleton'
+      const widths = ['48%', '92%', '84%', '66%', '100%', '78%', '55%']
+      for (const w of widths) {
+        const line = document.createElement('div')
+        line.className = 'readme-skeleton-line'
+        line.style.width = w
+        box.append(line)
+      }
+      host.append(box)
+    }
+
+    function renderReadmeToc(headings) {
+      const shell = el('readme-shell')
+      const tocList = el('readme-toc-list')
+      tocList.replaceChildren()
+      if (!headings || headings.length < 2) {
+        shell.dataset.toc = 'empty'
+        return
+      }
+      shell.dataset.toc = 'ready'
+      const buttons = []
+      for (const item of headings) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'readme-toc-item'
+        btn.dataset.level = String(item.level)
+        btn.textContent = item.text
+        btn.title = item.text
+        btn.addEventListener('click', () => {
+          item.element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          for (const other of buttons) other.classList.toggle('is-active', other === btn)
+        })
+        buttons.push(btn)
+        tocList.append(btn)
+      }
+      if (buttons[0]) buttons[0].classList.add('is-active')
+    }
+
     /** 打开 README 对话框；加载态先出现，失败也在这个框里说清楚。 */
-    async function openReadme(request) {
+    async function openReadme(request, primaryAction) {
       const dialog = el('readme-dialog')
       note('正在读取 ' + request.name + ' 的 README…')
       el('readme-name').textContent = request.name
+      el('readme-mark').textContent = String(request.name || 'R').replace(/^@/, '').slice(0, 1).toUpperCase()
       el('readme-meta').textContent = '正在加载 README…'
-      el('readme-body').replaceChildren()
+      el('readme-shell').dataset.toc = 'empty'
+      el('readme-toc-list').replaceChildren()
+      el('readme-scroll').scrollTop = 0
+
+      readmePrimaryAction = primaryAction || null
+      const installBtn = el('readme-install')
+      if (readmePrimaryAction) {
+        installBtn.textContent = readmePrimaryAction.label
+        installBtn.hidden = false
+      } else {
+        installBtn.hidden = true
+      }
+
+      renderReadmeSkeleton()
       if (!dialog.open) dialog.showModal()
+      el('readme-scroll').focus({ preventScroll: true })
+
       let result
       try {
         result = await api.readme(request)
@@ -1700,7 +3294,8 @@
         result = { ok: false, reason: error instanceof Error ? error.message : String(error) }
       }
       if (result === null || typeof result !== 'object' || result.ok !== true) {
-        el('readme-meta').textContent = ''
+        el('readme-meta').textContent = '读取失败'
+        el('readme-body').replaceChildren()
         const failure = document.createElement('p')
         failure.className = 'readme-failure'
         failure.textContent = (result && typeof result.reason === 'string' && result.reason) || 'README 加载失败'
@@ -1709,15 +3304,44 @@
       }
       const from = result.source === 'github' ? '来自 GitHub' : '来自 npm'
       const images = typeof result.images === 'number' ? result.images : 0
-      el('readme-meta').textContent = from + ' · ' + String(images) + ' 张图片' + (result.truncated ? ' · 已截断' : '')
-      buildReadmeNodes(el('readme-body'), result.nodes)
+      const kb = typeof result.bytes === 'number' && result.bytes > 0 ? ' · ' + (result.bytes / 1024).toFixed(1) + ' KB' : ''
+      el('readme-meta').textContent = from + ' · ' + String(images) + ' 张图片' + kb + (result.truncated ? ' · 已截断' : '')
+      el('readme-body').replaceChildren()
+      const context = { headings: [], slugs: new Map() }
+      buildReadmeNodes(el('readme-body'), result.nodes, context)
+      renderReadmeToc(context.headings)
       report('readme ' + request.name + ' ok')
     }
 
+    el('readme-install').addEventListener('click', () => {
+      const action = readmePrimaryAction
+      if (!action) return
+      el('readme-dialog').close()
+      void action.run()
+    })
     el('readme-close').addEventListener('click', () => el('readme-dialog').close())
     el('readme-dialog').addEventListener('click', event => {
-      // 点遮罩关闭：事件目标是 dialog 本身（内容区有自己的元素）。
       if (event.target === el('readme-dialog')) el('readme-dialog').close()
+    })
+
+    // 分类栏滚轮横向平滑滚动，避免出现臃肿的滚动条又方便浏览全部 23 个分类。
+    el('chips').addEventListener('wheel', event => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      const bar = el('chips')
+      if (bar.scrollWidth <= bar.clientWidth) return
+      event.preventDefault()
+      bar.scrollLeft += event.deltaY
+    }, { passive: false })
+
+    // `/` 快捷键直达搜索框（参考 dsh-market-pro）
+    document.addEventListener('keydown', event => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      const active = document.activeElement
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return
+      if (view !== 'market' || el('readme-dialog').open || el('source-dialog').open || el('github-dialog').open) return
+      event.preventDefault()
+      el('query').focus()
+      el('query').select()
     })
 
     el('tab-market').addEventListener('click', () => switchView('market'))
@@ -1751,7 +3375,6 @@
       if (selectedSource() === null) return
       void loadCatalog(catalog.page || 0, true)
     })
-    // 源列表的每个按钮自己调用 selectSource(); 这里不再需要 select 的 change 监听。
     el('source-add').addEventListener('click', () => {
       el('source-url').value = ''
       el('source-error').hidden = true
@@ -1862,6 +3485,16 @@
       applyRailCollapsed(document.body.dataset.rail !== 'collapsed', true)
     })
 
+    if (view === 'installed') {
+      document.body.dataset.view = 'installed'
+      for (const node of document.querySelectorAll('.market-only')) node.hidden = true
+      el('list').hidden = true
+      el('installed-view').hidden = false
+      el('tab-market').setAttribute('aria-selected', 'false')
+      el('tab-installed').setAttribute('aria-selected', 'true')
+    }
+    requestAnimationFrame(() => { document.body.dataset.ready = '1' })
+
     void (async () => {
       const where = await api.profileDir().catch(() => '')
       el('profile').textContent = where || '(未知)'
@@ -1869,7 +3502,6 @@
       await refreshInstalled().catch(() => {})
       await loadSources().catch(() => {})
       if (view === 'installed') { switchView('installed'); return }
-      // Catalog first: this is the whole point — the window opens with a list to look at.
       el('clientOnlyRow').hidden = true
       setSortOptions('catalog')
       await loadCatalog(0)
