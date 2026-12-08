@@ -122,7 +122,7 @@ pnpm release:publish 0.4.29 --notes "…" --yes   # 显式发布到 GitHub（更
 
 决议与完整证据见 [docs/update-channel-design.md](../docs/update-channel-design.md)。要点：
 
-- **默认只本地打包，不发布**：`release-electron.mjs` 仍会构建、签名、自校验并写本地 `latest.json`，但不会检查远端 HEAD，也不会调用 `gh`。只有显式加 `--publish` 才会创建 Release 并上传四个资产——也就是说，本地打包不会让已安装客户端收到更新。
+- **默认只本地打包，不发布**：`release-electron.mjs` 仍会构建、签名、自校验并写本地 `latest.json`，但不会检查远端 HEAD，也不会调用 `gh`。只有显式加 `--publish` 才会创建 Release 并上传四个资产——也就是说，本地打包不会让已安装客户端收到更新。**用户约定（2026-12-08）**：日常发版只做本地打包 + 推送代码，不上传资产、不建 Release；需要公开分发时先确认。
 - 信任根沿用现有的 **minisign 密钥对**（私钥 `electron/keys/dsh-desktop.key`（唯一副本另存于 `%USERPROFILE%\.dsh-desktop-keys`），公钥在 `electron/update-key.json`），不采购代码签名证书。
 - **一份 `latest.json`** 同时服务 Tauri 老客户端与 Electron 新客户端。
 - `electron-updater` 在 `app-update.yml` 没有 `publisherName` 时**静默跳过验签**，所以它不能作为完整性依据；安装前必须由本模块的 `src/minisign.ts` 校验落盘字节。
