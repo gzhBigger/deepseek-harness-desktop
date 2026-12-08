@@ -210,7 +210,8 @@ export function parseIndexCatalog(document: unknown, sourceUrl: string): Catalog
 
     entries.push({
       name,
-      stars: count(sortKeys.github_stars),
+      // 官方索引两种键名都用过：早期文档写 github_stars，dsh-market-pro 写 stars。
+      stars: count(sortKeys.github_stars) || count(sortKeys.stars),
       downloads: count(sortKeys.npm_weekly_downloads),
       capabilities: [],
       ...(text(plugin.author) === undefined ? {} : { author: text(plugin.author) as string }),

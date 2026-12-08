@@ -74,6 +74,21 @@ test('an official index turns npm and Git versions into installable cards', () =
   assert.equal(git?.install, git?.spec)
 })
 
+test('an official index reads the stars sort key as well as github_stars', () => {
+  const catalog = parseIndexCatalog({
+    format: 1,
+    plugins: [
+      {
+        name: 'dsh-market-pro-entry',
+        metadata: { sortKeys: { stars: 7 } },
+        versions: [{ version: '1.0.0', source: { type: 'npm' } }],
+      },
+    ],
+  }, 'https://dsh-market-pro.com/index.json')
+
+  assert.equal(catalog.entries[0]?.stars, 7)
+})
+
 test('the rich community catalog keeps its precomputed stars and downloads', () => {
   const catalog = parseMarketCatalog({
     name: 'awesome-dsh-plugin',

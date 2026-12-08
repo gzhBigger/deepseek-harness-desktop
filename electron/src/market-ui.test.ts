@@ -124,8 +124,14 @@ test('every source is its own button, and clicking one switches the catalog', ()
   assert.match(render, /button\.setAttribute\('role', 'option'\)/u)
   assert.match(render, /button\.setAttribute\('aria-selected'/u)
   assert.match(render, /button\.addEventListener\('click', \(\) => selectSource\(source\.id\)\)/u)
-  assert.match(render, /source-item-url/u)
+  assert.doesNotMatch(render, /source-item-url/u, 'the rail shows only the market name')
+  assert.match(render, /title\.textContent = source\.title \|\| source\.id/u)
   assert.match(render, /source-empty/u)
+})
+
+test('Git entries use the same install label as registry entries', () => {
+  assert.doesNotMatch(script, /Git 固定提交/u)
+  assert.match(script, /installButton\.textContent = here \? '重新安装' : '安装'/u)
 })
 
 test('the rail collapse state is remembered', () => {

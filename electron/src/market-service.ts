@@ -56,6 +56,8 @@ export const PNPM_TIMEOUT_MS = 15 * 60_000
 export const USER_AGENT = 'dsh-desktop-market/1.0 (+https://github.com/gzhBigger/deepseek-harness-desktop)'
 /** How long a parsed source stays fresh in memory/on disk. */
 export const CATALOG_TTL_MS = 10 * 60 * 1000
+/** Cache schema version: bump when parsing changes, so old parsed copies are refetched. */
+export const CATALOG_CACHE_VERSION = 2
 
 /** A JSON GET that fails loudly instead of returning `undefined` on an HTTP error. */
 export type JsonFetcher = (url: string) => Promise<unknown>
@@ -553,6 +555,7 @@ export class MarketService {
       const parsed: unknown = JSON.parse(readFileSync(sourceCachePath(this.stateDir, id), 'utf8'))
       if (parsed === null || typeof parsed !== 'object') return undefined
       const record = parsed as Record<string, unknown>
+      if (record.version !== CATALOG_CACHE_VERSION) return undefined
       const at = typeof record.at === 'number' ? record.at : 0
       const catalog = record.catalog
       if (catalog === null || typeof catalog !== 'object' || !Array.isArray((catalog as { entries?: unknown }).entries)) return undefined
@@ -567,7 +570,7 @@ export class MarketService {
     try {
       mkdirSync(join(this.stateDir, 'market-cache'), { recursive: true })
       const temporary = `${path}.tmp`
-      writeFileSync(temporary, `${JSON.stringify({ at: Date.now(), catalog })}\n`, 'utf8')
+      writeFileSync(temporary, `${JSON.stringify({ version: CATALOG_CACHE_VERSION, at: Date.now(), catalog })}\n`, 'utf8')
       renameSync(temporary, path)
     } catch (error) {
       this.#options.log?.(`插件市场：写缓存失败（${error instanceof Error ? error.message : String(error)}）`)

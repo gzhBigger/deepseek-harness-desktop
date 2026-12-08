@@ -443,13 +443,6 @@
       line-height: 1.35;
       overflow-wrap: anywhere;
     }
-    .source-item-url {
-      color: var(--faint);
-      font: 11px/1.4 var(--mono);
-      overflow-wrap: anywhere;
-      word-break: break-all;
-    }
-    .source-item[aria-selected="true"] .source-item-url { color: var(--muted); }
     .source-empty {
       margin: 0;
       padding: 12px;
@@ -2250,10 +2243,6 @@
       return (sources.items || []).find(source => source.id === sources.selected) || null
     }
 
-    function sourceHost(url) {
-      try { return new URL(url).host || url } catch { return url }
-    }
-
     function selectSource(id) {
       if (id === '' || id === sources.selected) return
       sources.selected = id
@@ -2296,10 +2285,7 @@
         const title = document.createElement('span')
         title.className = 'source-item-title'
         title.textContent = source.title || source.id
-        const url = document.createElement('span')
-        url.className = 'source-item-url'
-        url.textContent = sourceHost(source.url || '')
-        button.append(title, url)
+        button.append(title)
         button.addEventListener('click', () => selectSource(source.id))
         host.append(button)
       }
@@ -2593,7 +2579,7 @@
         } else if (entry.spec && entry.install) {
           const installButton = document.createElement('button')
           installButton.className = here ? 'compact' : 'accent compact'
-          installButton.textContent = here ? '重新安装（Git 固定提交）' : '安装（Git 固定提交）'
+          installButton.textContent = here ? '重新安装' : '安装'
           installButton.title = entry.spec
           installButton.addEventListener('click', () => act('install', entry.name, entry.version || '', entry.spec))
           actions.append(installButton)
