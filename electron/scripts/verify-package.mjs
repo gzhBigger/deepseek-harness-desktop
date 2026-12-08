@@ -189,21 +189,21 @@ for (const fileName of onboardingFiles) {
   if (data.byteLength === 0) fail(`app.asar 里的引导插画是空文件：${fileName}`)
 }
 
-// The shell patches two upstream core packages in prepare-runtime.mjs so a worktree Session's
-// file tree and workspace-files API follow the `workingDirectory` projection instead of the
-// immutable header cwd. A rebuild that loses either replacement silently ships the old
-// behavior — the file panel keeps showing the main checkout while Git and tools use the
-// worktree. Inspect the packaged bytes, not just the source tree.
+// Upstream core packages now resolve a Session's effective directory themselves: the files
+// sidebar reads the `workingDirectory` projection and the workspace-files API resolves its root
+// through `ctx.sandboxPolicy.resolve({ session })`. The shell used to patch both in
+// prepare-runtime.mjs. A packaged tree that predates that fix silently shows the main checkout
+// for a worktree Session, so keep asserting the wiring in the packaged bytes.
 const EFFECTIVE_CWD_MARKERS = [
   [
     join('dsh', 'node_modules', '@deepseek-ai', 'dsh-client-ui-sidebar-files', 'lib', 'client.js'),
-    'projectionValues?.workingDirectory??s?.cwd',
-    '文件侧栏仍用 session.header.cwd 取根目录',
+    'projectionValues',
+    '文件侧栏没有读取 workingDirectory projection',
   ],
   [
     join('dsh', 'node_modules', '@deepseek-ai', 'dsh-api-workspace-files', 'lib', 'index.js'),
-    'scope.workingDirectory?.get(session)',
-    'workspaceFiles API 仍用 session.header.cwd 解析根目录',
+    'sandboxPolicy.resolve',
+    'workspaceFiles API 没有按 session 解析根目录',
   ],
 ]
 for (const [entry, marker, message] of EFFECTIVE_CWD_MARKERS) {
@@ -213,7 +213,7 @@ for (const [entry, marker, message] of EFFECTIVE_CWD_MARKERS) {
   } catch (error) {
     fail(`app.asar 里缺少 ${entry}：${String(error)}`)
   }
-  if (!text.includes(marker)) fail(`${entry} 没有有效 cwd 补丁：${message}`)
+  if (!text.includes(marker)) fail(`${entry} 缺少有效 cwd 走查：${message}`)
 }
 
 // Walk the archive the same way the runtime verification does: every file under `dsh/`.
