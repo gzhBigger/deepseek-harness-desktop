@@ -127,3 +127,38 @@ test('downloadSkillFromGithub picks the SKILL.md directory and rejects symlinks'
     globalThis.fetch = original
   }
 })
+
+test('downloadSkillFromGithub accepts a SKILL.md at the repository root', async () => {
+  const original = globalThis.fetch
+  const make = (body: string, contentType = 'application/json') => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    json: async () => JSON.parse(body),
+    arrayBuffer: async () => new TextEncoder().encode(body).buffer,
+  }) as unknown as Response
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url === 'https://api.github.com/repos/acme/slides') return make(JSON.stringify({ default_branch: 'main' }))
+    if (url.includes('/git/trees/main?recursive=1')) {
+      return make(JSON.stringify({ tree: [
+        { path: 'SKILL.md', type: 'blob', mode: '100644', size: 60 },
+        { path: 'assets/theme.css', type: 'blob', mode: '100644', size: 10 },
+      ] }))
+    }
+    if (url.endsWith('/main/SKILL.md')) return make('---\nname: html-ppt\ndescription: slides\n---\n', 'text/plain')
+    if (url.endsWith('/main/assets/theme.css')) return make('body {}\n', 'text/plain')
+    throw new Error(`unexpected ${url}`)
+  }) as typeof fetch
+  try {
+    const result = await downloadSkillFromGithub('acme/slides/html-ppt')
+    assert.equal(result.name, 'html-ppt')
+    assert.equal(result.path, '')
+    assert.equal(result.files, 2)
+    assert.equal(readFileSync(join(result.directory, 'SKILL.md'), 'utf8').includes('name: html-ppt'), true)
+    assert.equal(readFileSync(join(result.directory, 'assets', 'theme.css'), 'utf8'), 'body {}\n')
+    await rm(result.directory, { recursive: true, force: true })
+  } finally {
+    globalThis.fetch = original
+  }
+})

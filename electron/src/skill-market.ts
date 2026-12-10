@@ -200,8 +200,11 @@ interface GithubTreeEntry {
 }
 
 const MAX_INSTALL_FILES = 500
-const MAX_INSTALL_BYTES = 8 * 1024 * 1024
-const MAX_INSTALL_FILE_BYTES = 1024 * 1024
+// A single-Skill repository is downloaded whole (its SKILL.md sits at the root and its docs images
+// are part of the Skill), so the ceiling has to clear repositories that ship README screenshots:
+// lewislulu/html-ppt-skill is 239 files and 10.4 MB with one 2.4 MB gif.
+const MAX_INSTALL_BYTES = 32 * 1024 * 1024
+const MAX_INSTALL_FILE_BYTES = 8 * 1024 * 1024
 const MAX_JSON_BYTES = 8 * 1024 * 1024
 
 function githubHeaders(): Record<string, string> {
@@ -264,9 +267,10 @@ export async function latestSkillCommit(
   options: SkillMarketOptions = {},
 ): Promise<string> {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw new Error('无效的 Skill 仓库。')
-  if (path === '' || path.split('/').includes('..')) throw new Error('无效的 Skill 目录。')
+  if (path.split('/').includes('..')) throw new Error('无效的 Skill 目录。')
   const url = new URL(`/repos/${repository}/commits`, 'https://api.github.com')
-  url.searchParams.set('path', path)
+  // '' is the repository root: no path filter, so the latest commit of the whole repository wins.
+  if (path !== '') url.searchParams.set('path', path)
   url.searchParams.set('sha', branch)
   url.searchParams.set('per_page', '1')
   const payload = await (options.fetchJsonImpl ?? fetchJson)(url.toString(), 15_000)
@@ -279,17 +283,27 @@ export async function latestSkillCommit(
 function candidateDirectories(paths: readonly GithubTreeEntry[], skillId: string): string[] {
   const dirs: string[] = []
   for (const entry of paths) {
-    if (entry.type !== 'blob' || entry.path !== `${entry.path.split('/').slice(0, -1).join('/')}/SKILL.md`) continue
+    if (entry.type !== 'blob') continue
+    // The repository root is a Skill too: skills.sh lists single-Skill repositories whose
+    // SKILL.md sits at the top level, so '' stays a candidate instead of being dropped.
+    if (entry.path === 'SKILL.md') {
+      dirs.push('')
+      continue
+    }
+    if (!entry.path.endsWith('/SKILL.md')) continue
     const dir = entry.path.slice(0, -'/SKILL.md'.length)
-    if (dir === '' || dir.split('/').includes('..')) continue
+    if (dir.split('/').includes('..')) continue
     dirs.push(dir)
   }
   const score = (dir: string): number => {
+    // A root SKILL.md carries its name in the front matter rather than the path, so it ranks
+    // between an exact directory match and an unrelated directory.
+    if (dir === '') return 2
     const base = dir.split('/').pop() ?? ''
     if (base === skillId) return 0
     if (dir.split('/').includes(skillId)) return 1
-    if (base.toLowerCase() === skillId.toLowerCase()) return 2
-    return 3
+    if (base.toLowerCase() === skillId.toLowerCase()) return 3
+    return 4
   }
   return [...new Set(dirs)].sort((left, right) => score(left) - score(right) || left.length - right.length)
 }
@@ -324,11 +338,12 @@ export async function downloadSkillFromGithub(id: string, options: SkillMarketOp
   }
   const candidates = candidateDirectories(blobs, skillId)
   if (candidates.length === 0) throw new Error('GitHub 仓库里没有找到 SKILL.md。')
-  let chosen = ''
+  let chosen: string | undefined
   let chosenName = skillId
   let chosenText = ''
   for (const dir of candidates.slice(0, 12)) {
-    const raw = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${dir.split('/').map(encodeURIComponent).join('/')}/SKILL.md`
+    const dirPath = dir.split('/').map(encodeURIComponent).join('/')
+    const raw = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${dirPath === '' ? '' : `${dirPath}/`}SKILL.md`
     const text = (await fetchBytes(raw, 15_000)).toString('utf8')
     const name = skillNameFromMarkdown(text)
     if (name !== '' && (name === skillId || name.toLowerCase() === skillId.toLowerCase())) {
@@ -337,13 +352,13 @@ export async function downloadSkillFromGithub(id: string, options: SkillMarketOp
       chosenText = text
       break
     }
-    if (chosen === '') {
+    if (chosen === undefined) {
       chosen = dir
       chosenName = name !== '' ? name : skillId
       chosenText = text
     }
   }
-  if (chosen === '') throw new Error('GitHub 仓库里没有找到可安装的 Skill。')
+  if (chosen === undefined) throw new Error('GitHub 仓库里没有找到可安装的 Skill。')
   let commit = ''
   try {
     commit = await latestSkillCommit(`${owner}/${repo}`, chosen, branch, options)
@@ -351,7 +366,7 @@ export async function downloadSkillFromGithub(id: string, options: SkillMarketOp
     // Version checks are an enhancement: a missing GitHub commit must not block installation.
   }
   const version = skillVersionFromMarkdown(chosenText)
-  const prefix = `${chosen}/`
+  const prefix = chosen === '' ? '' : `${chosen}/`
   const files = blobs.filter((entry) => entry.type === 'blob' && entry.path.startsWith(prefix) && !entry.path.slice(prefix.length).split('/').includes('..'))
   if (files.length === 0) throw new Error('技能目录为空。')
   if (files.length > MAX_INSTALL_FILES) throw new Error(`技能文件过多（${String(files.length)}），已拒绝。`)
