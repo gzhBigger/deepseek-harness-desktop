@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "id": "2026-12-14-插件启用停用",
+  "name": "插件启用停用",
+  "goal": "给桌面壳「已安装的插件」视图增加启用/停用能力：用户可在不卸载的情况下停用暂时失效（例如 dsh 更新后不兼容）的插件，并可随时重新启用。",
+  "size": "normal",
+  "stage": "execute",
+  "createdAt": "2026-12-14T00:57:36.129Z",
+  "updatedAt": "2026-12-14T01:08:18.085Z",
+  "plan": {
+    "sha256": "a3303a2188af088a702b47dd8f06a75275fde2b3104777327cac359e216e2c9e",
+    "approvedSha256": "a3303a2188af088a702b47dd8f06a75275fde2b3104777327cac359e216e2c9e",
+    "approvedAt": "2026-12-14T00:59:52.342Z",
+    "approvedBy": "agent-recorded"
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "marker 模块 + withBundleRegistration 三态",
+      "files": [
+        "electron/src/market-disabled.ts",
+        "electron/src/market-install.ts",
+        "electron/src/market-disabled.test.ts",
+        "electron/src/market-install.test.ts"
+      ],
+      "doneWhen": "node --test 新用例全过；update 不再改 bundles",
+      "status": "done",
+      "note": "新增 market-disabled.ts（marker 读写/prune）+ withBundleEntry；withBundleRegistration 的 update 改成不动登记。4+2 个新用例通过。"
+    },
+    {
+      "id": "T2",
+      "title": "MarketService.setEnabled + installed().enabled",
+      "files": [
+        "electron/src/market-service.ts",
+        "electron/src/market-service.test.ts"
+      ],
+      "doneWhen": "停用/启用/拒绝三种路径的测试全过；依赖与 node_modules 不受影响",
+      "status": "done",
+      "note": "installed() 增 enabled/disabled；新增 setEnabled（校验 node_modules 与 dsh.bundle.patch，写 marker 前去重 prune，日志一句）。3 个新用例 + 旧断言更新，25/25 通过，typecheck 干净。"
+    },
+    {
+      "id": "T3",
+      "title": "诊断区分已停用与未登记",
+      "files": [
+        "electron/src/market-conflict.ts",
+        "electron/src/market-conflict.test.ts"
+      ],
+      "doneWhen": "marker 命中 → info/disabled；未命中 → warn/not-registered",
+      "status": "done",
+      "note": "ConflictWorld 增 disabled；readConflictWorld 默认读 marker、可被显式名单覆盖；not-registered 分叉出 info/disabled。service.diagnose 传 stateDir 里的 marker。21/21 通过。"
+    },
+    {
+      "id": "T4",
+      "title": "IPC 通道与 preload 桥",
+      "files": [
+        "electron/src/market-ipc.ts",
+        "electron/src/market-window.ts",
+        "electron/src/preload.ts"
+      ],
+      "doneWhen": "pnpm typecheck 通过，通道受 sender guard 保护",
+      "status": "done",
+      "note": "MARKET_IPC.setEnabled + MarketEnableResponse；窗口 handler 校验参数（拒绝时补日志）；preload 暴露 setEnabled 并给 installed 补类型。typecheck 干净。"
+    },
+    {
+      "id": "T5",
+      "title": "已安装视图停用/启用按钮与停用态样式",
+      "files": [
+        "electron/src/market-ui/index.html",
+        "electron/src/market-ui.test.ts"
+      ],
+      "doneWhen": "静态 guard 通过；preview:market 里能点停用并看到灰显",
+      "status": "done",
+      "note": "市场页：enabled/disabled 进入 installed 缓存与 updateStatuses；卡片加 is-off（opacity .6，hover .85）、badge「已停用/未启用」、README 后加 停用/启用 按钮并调 api.setEnabled；计数显示 N 个已安装 · M 个已停用；静态 guard 3 条。preview 里 DOM 点击验证：停用→灰显+已停用 badge+重启提示，启用→恢复。"
+    },
+    {
+      "id": "T6",
+      "title": "验证与回归",
+      "files": [],
+      "doneWhen": "typecheck / test / build 全绿",
+      "status": "done",
+      "note": "验证与回归完成：typecheck 干净、全量 730 tests（720 pass / 0 fail / 10 e2e 门控跳过）、build 通过；preview:market 在停用态下确认灰显、badge 与计数正确。自查中发现并修复 diagnose() 读停用 marker 的路径错位（stateDir 被再次拼上 .market），并补了一条 service 级诊断用例（会捕获该回归）。"
+    }
+  ],
+  "blocked": false,
+  "blockedReason": ""
+}

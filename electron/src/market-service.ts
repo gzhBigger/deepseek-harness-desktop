@@ -37,10 +37,12 @@ import type { MarketProgressEvent, MarketSearchRequest } from './market-ipc.ts'
 import { readPluginReadme, type ReadmeFailure, type ReadmeRequest, type ReadmeResult } from './market-readme.ts'
 import { appendMarketLog, marketLogPath, readMarketLog, type MarketLogEntry } from './market-log.ts'
 import { diagnoseConflicts, readConflictWorld, type ConflictFinding, type StoreFacts } from './market-conflict.ts'
+import { pruneDisabled, readDisabledNames, writeDisabledNames } from './market-disabled.ts'
 import {
   describeProgress,
   marketChildEnvironment,
   runMarketAction,
+  withBundleEntry,
   resolveMarketRuntime,
   type MarketAction,
   type MarketActionResult,
@@ -188,6 +190,17 @@ export function writeProfileManifest(profileDir: string, manifest: ProfileManife
   renameSync(temporary, path)
 }
 
+/** What enabling or disabling one plugin produced. */
+export interface MarketEnableResult {
+  readonly ok: boolean
+  /** The package the request named. */
+  readonly name: string
+  /** The state the profile is in afterwards — unchanged when `ok` is false. */
+  readonly enabled: boolean
+  /** Why the switch was refused, in words the card can show verbatim. */
+  readonly reason?: string
+}
+
 /** Everything the market window needs from the shell. */
 export interface MarketServiceOptions {
   /** Profile whose `package.json`/`node_modules` actions apply to. */
@@ -227,6 +240,43 @@ function installedVersion(profileDir: string, name: string): string | undefined 
   } catch {
     return undefined
   }
+}
+
+/** The names DSH would actually load: `dsh.profile.bundles`, string entries only. */
+function bundleNames(manifest: ProfileManifest): readonly string[] {
+  const current = manifest.dsh?.profile?.bundles
+  return Array.isArray(current) ? current.filter((entry): entry is string => typeof entry === 'string') : []
+}
+
+/**
+ * Why a package cannot be registered as a bundle, or `undefined` when it can.
+ *
+ * Enabling is only allowed to add a name the harness can actually load. Two cases matter: a dependency
+ * whose `node_modules` entry is gone (nothing to load) and a package that never declares a patch
+ * (`dsh.bundle.patch`) — registering that succeeds silently and looks broken later. Compatibility
+ * (`dsh.compatibility`) is *not* judged here: DSH itself records "contributed no layer" for a bundle
+ * it cannot apply instead of refusing to boot, and the shell has no reliable running-version check.
+ */
+function bundleDeclarationProblem(profileDir: string, name: string): string | undefined {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(join(profileDir, 'node_modules', name, 'package.json'), 'utf8'))
+  } catch {
+    return `${name} 还没装到这个 profile 里（node_modules 里没有它的 package.json），先安装再启用`
+  }
+  const declaration = parsed !== null && typeof parsed === 'object' ? parsed as { dsh?: { bundle?: { patch?: unknown } } } : undefined
+  const patch = declaration?.dsh?.bundle?.patch
+  if (typeof patch !== 'string' || patch === '') {
+    return `${name} 不是 DSH 插件（包声明里没有 dsh.bundle.patch），登记进启动列表也不会被加载`
+  }
+  return undefined
+}
+
+/** Same membership, without depending on insertion order. */
+function sameNames(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left.size !== right.size) return false
+  for (const name of left) if (!right.has(name)) return false
+  return true
 }
 
 /**
@@ -756,13 +806,56 @@ export class MarketService {
   }
 
   /** Plugin names the profile currently declares, in the window's list order. */
-  installed(): readonly { readonly name: string; readonly spec: string; readonly version?: string }[] {
-    const dependencies = readProfileManifest(this.#options.profileDir).dependencies ?? {}
+  installed(): readonly { readonly name: string; readonly spec: string; readonly version?: string; readonly enabled: boolean; readonly disabled: boolean }[] {
+    const manifest = readProfileManifest(this.#options.profileDir)
+    const dependencies = manifest.dependencies ?? {}
+    const bundles = bundleNames(manifest)
+    const paused = readDisabledNames(this.#options.profileDir)
     return Object.entries(dependencies).map(([name, spec]) => {
       const version = installedVersion(this.#options.profileDir, name)
+      const enabled = bundles.includes(name)
+      // 「停用」只认壳自己的记录：从没登记过的半状态仍要让诊断去告警，而不是被当成用户的选择。
+      const disabled = !enabled && paused.has(name)
       // `exactOptionalPropertyTypes` 下不能把 undefined 写进可选字段。
-      return version === undefined ? { name, spec } : { name, spec, version }
+      return version === undefined ? { name, spec, enabled, disabled } : { name, spec, version, enabled, disabled }
     })
+  }
+
+  /**
+   * Pause or resume one installed plugin — registration only, no pnpm.
+   *
+   * Disabling removes the name from `dsh.profile.bundles` (the one thing DSH consults at boot) and
+   * records it in the shell's marker so the diagnosis can say "paused" instead of "never registered".
+   * The dependency and its `node_modules` stay exactly where they are: this is the "keep it, just turn
+   * it off" path, so undoing it costs one write and a restart.
+   *
+   * @param name - Package name; must already be a dependency of this profile.
+   * @param enabled - `true` registers it as a bundle, `false` unregisters (and marks it paused).
+   * @returns Whether the write happened, plus the reason when it did not.
+   */
+  setEnabled(name: string, enabled: boolean): MarketEnableResult {
+    const { profileDir } = this.#options
+    const manifest = readProfileManifest(profileDir)
+    const dependencies = manifest.dependencies ?? {}
+    if (dependencies[name] === undefined) {
+      return { ok: false, name, enabled, reason: `${name} 不在这个 profile 的依赖里，先安装再启用` }
+    }
+    if (enabled) {
+      const problem = bundleDeclarationProblem(profileDir, name)
+      if (problem !== undefined) return { ok: false, name, enabled, reason: problem }
+    }
+    const registered = withBundleEntry(manifest, name, enabled)
+    if (registered.changed) writeProfileManifest(profileDir, registered.manifest)
+
+    // Keep the marker honest: only names that are still dependencies *and* still unregistered belong
+    // in it. Re-enabling therefore drops the name here without a second write.
+    const before = readDisabledNames(profileDir)
+    const nextBundles = bundleNames(registered.manifest)
+    const wanted = pruneDisabled(enabled ? before : [...before, name], dependencies, nextBundles)
+    if (!sameNames(wanted, before)) writeDisabledNames(profileDir, wanted)
+
+    this.#options.log?.(`插件市场：${enabled ? '启用' : '停用'} ${name}（${enabled ? '重新登记为 bundle' : '从 dsh.profile.bundles 移除，依赖保留'}，重启应用后生效）`)
+    return { ok: true, name, enabled }
   }
 
   /**
@@ -957,7 +1050,9 @@ export class MarketService {
    */
   diagnose(): readonly ConflictFinding[] {
     const store = readStoreFacts(this.#options.runtimeRoot, this.#options.profileDir)
-    return diagnoseConflicts(readConflictWorld(this.#options.profileDir, { store }))
+    // marker 的位置跟着 profile 走（`<profile>/.market/disabled.json`，与 sources.json 同一层），
+    // 诊断靠它把「已停用」和「未登记」分开说。
+    return diagnoseConflicts(readConflictWorld(this.#options.profileDir, { store, disabled: [...readDisabledNames(this.#options.profileDir)] }))
   }
   /** Append one entry to the action log, if file logging is configured. */
   #record(entry: MarketLogEntry): void {

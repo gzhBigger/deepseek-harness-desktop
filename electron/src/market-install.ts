@@ -131,15 +131,43 @@ export function describeProgress(raw: string): ProgressTick | undefined {
 }
 
 /**
- * Register or unregister a plugin in `dsh.profile.bundles`.
+ * Add or drop one name in `dsh.profile.bundles`.
  *
- * Installed-but-unregistered is the confusing half-state: `pnpm add` succeeds, the dependency is in
- * `package.json`, and the harness still does not load the plugin because a profile loads **bundles**.
- * Removing is the mirror image.
+ * Registration is the runtime truth: a profile loads exactly the names in this list, so installing a
+ * dependency without it is the confusing half-state (`pnpm add` succeeds, nothing loads). The same
+ * write is what pausing a plugin amounts to — keeping the bits on disk while the harness stops
+ * loading them — so the enable/disable path reuses this function instead of growing its own.
  *
  * @param manifest - The profile's parsed `package.json`.
  * @param name - Package name to register or drop.
- * @param action - `uninstall` drops it, anything else adds it.
+ * @param enabled - `true` registers (appends), `false` drops.
+ * @returns The manifest to write and whether it changed.
+ */
+export function withBundleEntry(
+  manifest: ProfileManifest,
+  name: string,
+  enabled: boolean,
+): { readonly manifest: ProfileManifest; readonly changed: boolean } {
+  const current = manifest.dsh?.profile?.bundles
+  const bundles = Array.isArray(current) ? current.filter((entry): entry is string => typeof entry === 'string') : []
+  if (bundles.includes(name) === enabled) return { manifest, changed: false }
+  const next = enabled ? [...bundles, name] : bundles.filter(entry => entry !== name)
+  return {
+    manifest: { ...manifest, dsh: { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: next } } },
+    changed: true,
+  }
+}
+
+/**
+ * Register or unregister a plugin after pnpm changed the profile.
+ *
+ * `update` deliberately leaves the list alone. An update rewrites the dependency and nothing else, and
+ * a plugin the user paused must not come back to life because a newer version appeared — that is the
+ * one case where "no change" is the feature.
+ *
+ * @param manifest - The profile's parsed `package.json`.
+ * @param name - Package name to register or drop.
+ * @param action - `install` adds it, `uninstall` drops it, `update` keeps the current bit.
  * @returns The manifest to write and whether it changed.
  */
 export function withBundleRegistration(
@@ -147,16 +175,8 @@ export function withBundleRegistration(
   name: string,
   action: MarketAction,
 ): { readonly manifest: ProfileManifest; readonly changed: boolean } {
-  const current = manifest.dsh?.profile?.bundles
-  const bundles = Array.isArray(current) ? current.filter((entry): entry is string => typeof entry === 'string') : []
-  const present = bundles.includes(name)
-  const wanted = action !== 'uninstall'
-  if (present === wanted) return { manifest, changed: false }
-  const next = wanted ? [...bundles, name] : bundles.filter(entry => entry !== name)
-  return {
-    manifest: { ...manifest, dsh: { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: next } } },
-    changed: true,
-  }
+  if (action === 'update') return { manifest, changed: false }
+  return withBundleEntry(manifest, name, action === 'install')
 }
 
 /** Marker lines pnpm prints for the failures we can name confidently. */

@@ -15,7 +15,7 @@
 import { BrowserWindow, clipboard, ipcMain } from 'electron'
 import { join } from 'node:path'
 
-import { MARKET_IPC, type MarketActionResultResponse, type MarketLogResponse, type MarketProgressEvent, type MarketSearchResponse, type MarketUpdateStatusResponse, type MarketView } from './market-ipc.ts'
+import { MARKET_IPC, type MarketActionResultResponse, type MarketEnableResponse, type MarketLogResponse, type MarketProgressEvent, type MarketSearchResponse, type MarketUpdateStatusResponse, type MarketView } from './market-ipc.ts'
 import type { MarketService } from './market-service.ts'
 import type { MarketAction } from './market-install.ts'
 
@@ -158,6 +158,18 @@ export class MarketWindow {
 
     ipcMain.handle(MARKET_IPC.installed, (event) =>
       guard(event, () => ({ items: service.installed() })))
+
+    // 启用/停用只动 profile 的登记位：不下载、不删文件，所以不需要进度流，失败原因直接回给卡片。
+    ipcMain.handle(MARKET_IPC.setEnabled, (event, name: unknown, enabled: unknown): MarketEnableResponse =>
+      guard(event, () => {
+        if (typeof name !== 'string' || name.trim() === '' || typeof enabled !== 'boolean') {
+          return { ok: false, name: typeof name === 'string' ? name : '', enabled: enabled === true, reason: '启用/停用需要一个插件名和一个开关' }
+        }
+        const result = service.setEnabled(name.trim(), enabled)
+        // 成功路径服务层已经记过一行；拒绝只发生在这里，补一条，免得用户只看到界面没反应。
+        if (!result.ok) log(`插件市场：${enabled ? '启用' : '停用'} ${name.trim()} 被拒绝：${result.reason ?? '未知原因'}`)
+        return result
+      }))
 
     // README 预览：抓取与渲染都在主进程，窗口拿到的只有白名单节点的数据（见 market-readme.ts）。
     ipcMain.handle(MARKET_IPC.readme, (event, raw: unknown) => guard(event, async () => {

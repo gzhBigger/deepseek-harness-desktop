@@ -17,6 +17,8 @@ export const MARKET_IPC = {
   installed: 'market:installed',
   /** Install / update / uninstall. */
   act: 'market:act',
+  /** Pause or resume one installed plugin without uninstalling it. */
+  setEnabled: 'market:set-enabled',
   /** Compare installed plugins against the registry. */
   updates: 'market:updates',
   /** Compare one installed plugin against the registry (the per-card check). */
@@ -155,6 +157,16 @@ export interface MarketActionResultResponse {
   readonly output: string
   readonly failure?: MarketFailure
   readonly bundleRegistered: boolean
+}
+
+/** What enabling or disabling one plugin answers. */
+export interface MarketEnableResponse {
+  readonly ok: boolean
+  readonly name: string
+  /** The registration state the profile is in afterwards (unchanged when `ok` is false). */
+  readonly enabled: boolean
+  /** Why the switch was refused, in words the card can show verbatim. */
+  readonly reason?: string
 }
 
 /**

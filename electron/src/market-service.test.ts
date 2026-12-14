@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
@@ -21,6 +21,7 @@ import {
   writeProfileManifest,
 } from './market-service.ts'
 import { appendMarketLog, readMarketLog } from './market-log.ts'
+import { readDisabledNames, writeDisabledNames } from './market-disabled.ts'
 
 /** A `fetch` double: fixed status/body, and it records the request. */
 function fakeFetch(status: number, body: unknown, statusText = '') {
@@ -110,12 +111,103 @@ test('安装过程把 pnpm 的进度翻译成人话推给窗口，并以 done �
 })
 test('installed() lists what the profile declares', () => {
   const dir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  // 没有任何 bundle 登记：两个依赖都该是「未启用、也没被主动停用」。
   writeProfileManifest(dir, { dependencies: { 'dsh-cost-meter': '^1.8.26', '@scope/other': 'link:../x' } })
   const service = new MarketService({ profileDir: dir, runtimeRoot: dir, appExecutable: 'x' })
   assert.deepEqual(service.installed(), [
-    { name: 'dsh-cost-meter', spec: '^1.8.26' },
-    { name: '@scope/other', spec: 'link:../x' },
+    { name: 'dsh-cost-meter', spec: '^1.8.26', enabled: false, disabled: false },
+    { name: '@scope/other', spec: 'link:../x', enabled: false, disabled: false },
   ])
+})
+
+/** Write a package manifest under `node_modules`, the way pnpm would leave it. */
+function writeInstalledManifest(profileDir: string, name: string, manifest: unknown): void {
+  const path = join(profileDir, 'node_modules', name, 'package.json')
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(manifest), 'utf8')
+}
+
+test('installed() says whether each plugin is registered, and tells a pause from the half-state', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  try {
+    writeProfileManifest(dir, { dependencies: { 'dsh-ops': '^0.1.0', 'dsh-paused': '^1.0.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-ops'] } } })
+    writeDisabledNames(dir, ['dsh-paused'])
+    const service = new MarketService({ profileDir: dir, runtimeRoot: dir, appExecutable: 'x' })
+    assert.deepEqual(service.installed().map(entry => [entry.name, entry.enabled, entry.disabled]), [
+      ['dsh-ops', true, false],
+      ['dsh-paused', false, true],
+    ])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('disabling drops the registration, keeps the dependency on disk, and records the pause', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  try {
+    writeProfileManifest(dir, { dependencies: { 'dsh-ops': '^0.1.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-ops'] } } })
+    writeInstalledManifest(dir, 'dsh-ops', { name: 'dsh-ops', version: '0.1.2', dsh: { bundle: { patch: './cordis.patch.yml' } } })
+    const logs: string[] = []
+    const service = new MarketService({ profileDir: dir, runtimeRoot: dir, appExecutable: 'x', log: line => logs.push(line) })
+
+    assert.deepEqual(service.setEnabled('dsh-ops', false), { ok: true, name: 'dsh-ops', enabled: false })
+    const paused = readProfileManifest(dir)
+    assert.deepEqual((paused.dsh?.profile as { bundles: string[] }).bundles, ['@deepseek-ai/dsh-base'])
+    // 停用只碰注册位：依赖与包文件都留在原地。
+    assert.deepEqual(paused.dependencies, { 'dsh-ops': '^0.1.0' })
+    assert.equal(existsSync(join(dir, 'node_modules', 'dsh-ops', 'package.json')), true)
+    assert.deepEqual([...readDisabledNames(dir)], ['dsh-ops'])
+    assert.deepEqual(service.installed(), [{ name: 'dsh-ops', spec: '^0.1.0', version: '0.1.2', enabled: false, disabled: true }])
+    assert.match(logs.at(-1) ?? '', /停用 dsh-ops/u)
+
+    assert.deepEqual(service.setEnabled('dsh-ops', true), { ok: true, name: 'dsh-ops', enabled: true })
+    assert.deepEqual((readProfileManifest(dir).dsh?.profile as { bundles: string[] }).bundles, ['@deepseek-ai/dsh-base', 'dsh-ops'])
+    assert.equal(readDisabledNames(dir).size, 0)
+    assert.deepEqual(service.installed(), [{ name: 'dsh-ops', spec: '^0.1.0', version: '0.1.2', enabled: true, disabled: false }])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+test('diagnose() tells a deliberate pause from the half-state', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  try {
+    writeProfileManifest(dir, { dependencies: { 'dsh-ops': '^0.1.0', 'dsh-paused': '^1.0.0' }, dsh: { profile: { bundles: ['dsh-ops'] } } })
+    // 停用记录与诊断必须看同一个文件：路径一旦错位，用户明明点了停用，诊断还会报「未登记」。
+    writeDisabledNames(dir, ['dsh-paused'])
+    writeInstalledManifest(dir, 'dsh-paused', { name: 'dsh-paused', version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } })
+    const service = new MarketService({ profileDir: dir, runtimeRoot: dir, appExecutable: 'x' })
+    const findings = service.diagnose()
+    const paused = findings.find(finding => finding.code === 'disabled' && finding.subject === 'dsh-paused')
+    assert.equal(paused?.severity, 'info')
+    assert.match(paused?.hint ?? '', /启用/u)
+    assert.equal(findings.some(finding => finding.code === 'not-registered'), false, '停用不是半状态')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('enabling refuses names it cannot register, and leaves the profile untouched', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-market-profile-'))
+  try {
+    writeProfileManifest(dir, { dependencies: { 'plain-lib': '^1.0.0', gone: '^1.0.0' }, dsh: { profile: { bundles: [] } } })
+    writeInstalledManifest(dir, 'plain-lib', { name: 'plain-lib', version: '1.0.0' })
+    writeInstalledManifest(dir, 'gone', { name: 'gone', version: '1.0.0' })
+    rmSync(join(dir, 'node_modules', 'gone'), { recursive: true, force: true })
+    const service = new MarketService({ profileDir: dir, runtimeRoot: dir, appExecutable: 'x' })
+
+    const unknown = service.setEnabled('never-installed', true)
+    assert.equal(unknown.ok, false)
+    assert.match(unknown.reason ?? '', /依赖/u)
+    const missing = service.setEnabled('gone', true)
+    assert.equal(missing.ok, false)
+    assert.match(missing.reason ?? '', /node_modules/u)
+    const notAPlugin = service.setEnabled('plain-lib', true)
+    assert.equal(notAPlugin.ok, false)
+    assert.match(notAPlugin.reason ?? '', /dsh\.bundle\.patch/u)
+    assert.deepEqual((readProfileManifest(dir).dsh?.profile as { bundles: unknown }).bundles, [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 /** The prepared runtime in this checkout; skipped on a fresh clone where it has not been built. */

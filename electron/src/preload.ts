@@ -193,11 +193,14 @@ function isMarketDocument(): boolean {
 if (isMarketDocument()) {
   contextBridge.exposeInMainWorld('__DSH_MARKET__', Object.freeze({
     search: (request: unknown) => ipcRenderer.invoke(MARKET_IPC.search, request) as Promise<unknown>,
-    installed: () => ipcRenderer.invoke(MARKET_IPC.installed) as Promise<{ items: { name: string; spec: string; version?: string }[] }>,
+    installed: () => ipcRenderer.invoke(MARKET_IPC.installed) as Promise<{ items: { name: string; spec: string; version?: string; enabled: boolean; disabled: boolean }[] }>,
     /** README 预览：主进程抓取、解析成节点树（页面自己不能联网，也不解析 HTML）。 */
     readme: (request: unknown) => ipcRenderer.invoke(MARKET_IPC.readme, request) as Promise<unknown>,
     act: (action: string, name: string, version?: string) =>
       ipcRenderer.invoke(MARKET_IPC.act, action, name, version ?? '') as Promise<unknown>,
+    /** Pause or resume an installed plugin; registration only, so no pnpm and no progress stream. */
+    setEnabled: (name: string, enabled: boolean) =>
+      ipcRenderer.invoke(MARKET_IPC.setEnabled, name, enabled) as Promise<{ ok: boolean; name: string; enabled: boolean; reason?: string }>,
     /** Install an exact pnpm spec from an official Git index (commit pinned by the publisher). */
     installSpec: (name: string, spec: string) =>
       ipcRenderer.invoke(MARKET_IPC.installSpec, name, spec) as Promise<unknown>,

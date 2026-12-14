@@ -851,6 +851,9 @@
       box-shadow: var(--shadow-card);
       transform: translateY(-1px);
     }
+    /* 停用的插件留在原位，只是这次启动不加载：压暗而不是藏起来，用户才看得见「启用」按钮。 */
+    .card.is-off { opacity: .6; }
+    .card.is-off:hover { opacity: .85; }
 
     .card-top {
       display: flex;
@@ -2214,7 +2217,12 @@
 
     async function refreshInstalled() {
       const result = await api.installed()
-      installed = new Map((result.items || []).map(entry => [entry.name, { spec: entry.spec, version: entry.version }]))
+      installed = new Map((result.items || []).map(entry => [entry.name, {
+        spec: entry.spec,
+        version: entry.version,
+        enabled: entry.enabled !== false,
+        disabled: entry.disabled === true,
+      }]))
     }
 
     // Paging state: the window owns what the user asked for; the shell only answers the request.
@@ -2881,7 +2889,10 @@
     function renderInstalled() {
       const host = el('installed-list')
       host.replaceChildren()
-      const summaryText = updateStatuses.length === 0 ? '没有已安装的插件' : String(updateStatuses.length) + ' 个已安装'
+      const off = updateStatuses.filter(entry => !entry.enabled).length
+      const summaryText = updateStatuses.length === 0
+        ? '没有已安装的插件'
+        : String(updateStatuses.length) + ' 个已安装' + (off > 0 ? ' · ' + String(off) + ' 个已停用' : '')
       el('installed-count').textContent = summaryText
       if (view === 'installed') el('count').textContent = summaryText
       if (updateStatuses.length === 0) {
@@ -2906,9 +2917,13 @@
                 : comparable
                   ? '已最新'
                   : '无法比较'
-        const card = cardShell(entry.name, [{ text: badge, tone }], {
+        // 「停用」是用户的选择，「未启用」只是登记缺失：两者都得一眼看出来，但不能混成一条。
+        const badges = [{ text: badge, tone }]
+        if (!entry.enabled) badges.push({ text: entry.disabled ? '已停用' : '未启用', tone: entry.disabled ? 'outline' : 'warn' })
+        const card = cardShell(entry.name, badges, {
           subline: versionLine(entry),
         })
+        if (!entry.enabled) card.classList.add('is-off')
         const spacer = document.createElement('div')
         spacer.className = 'card-body-spacer'
         card.append(spacer)
@@ -2920,6 +2935,13 @@
         readme.textContent = 'README'
         readme.addEventListener('click', () => void openReadme({ name: entry.name, version: entry.current }))
         actions.append(readme)
+
+        // 停用只从 dsh.profile.bundles 摘掉名字：依赖和 node_modules 原样留着，随时能启用回来。
+        const toggle = document.createElement('button')
+        toggle.className = entry.enabled ? 'ghost compact' : 'accent compact'
+        toggle.textContent = entry.enabled ? '停用' : '启用'
+        toggle.addEventListener('click', () => void toggleEnabled(entry))
+        actions.append(toggle)
 
         const check = document.createElement('button')
         check.className = 'compact'
@@ -2943,6 +2965,35 @@
 
         card.append(actions)
         host.append(card)
+      }
+    }
+
+    async function toggleEnabled(entry) {
+      if (busy) return
+      busy = true
+      const wanted = !entry.enabled
+      const verb = wanted ? '启用' : '停用'
+      el('go').disabled = true
+      beginProgress('正在' + verb + ' ' + entry.name + ' …')
+      note('正在' + verb + ' ' + entry.name + ' …')
+      try {
+        const result = await api.setEnabled(entry.name, wanted)
+        endProgress()
+        if (result.ok) {
+          el('failure').hidden = true
+          note(entry.name + ' 已' + verb + '（正在刷新列表…）')
+          await refreshInstalled()
+          await refreshInstalledView()
+          note(entry.name + ' 已' + verb + '（重启应用后生效）')
+        } else {
+          note('失败：' + (result.reason || '未知原因'))
+        }
+      } catch (error) {
+        note('失败：' + (error && error.message ? error.message : String(error)))
+      } finally {
+        busy = false
+        el('go').disabled = false
+        endProgress()
       }
     }
 
@@ -3036,6 +3087,8 @@
       updateStatuses = Array.from(installed, ([name, meta]) => ({
         name,
         current: meta.version || meta.spec,
+        enabled: meta.enabled,
+        disabled: meta.disabled,
         hasUpdate: false,
         source: 'other',
         checked: false,

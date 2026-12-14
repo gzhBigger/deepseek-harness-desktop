@@ -6,11 +6,12 @@
  */
 
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { writeDisabledNames } from './market-disabled.ts'
 import {
   diagnoseConflicts,
   readConflictWorld,
@@ -49,6 +50,37 @@ test('the half-state is reported: installed and declared, but never registered a
   }))
   assert.deepEqual(codes(findings), ['not-registered'])
   assert.match(findings[0]?.hint ?? '', /重装/u)
+})
+
+test('a pause the user asked for is informational, not an accident', () => {
+  const findings = diagnoseConflicts(world({
+    dependencies: { 'dsh-cost-meter': '^1.8.26' },
+    bundles: [],
+    installed: [{ name: 'dsh-cost-meter', spec: '^1.8.26', version: '1.8.26', present: true, declaresDsh: true }],
+    disabled: ['dsh-cost-meter'],
+  }))
+  assert.deepEqual(codes(findings), ['disabled'])
+  assert.equal(findings[0]?.severity, 'info')
+  assert.match(findings[0]?.message ?? '', /已停用/u)
+  assert.match(findings[0]?.hint ?? '', /启用/u)
+})
+
+test('the conflict world carries the pause marker from disk, and an explicit list wins', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-conflict-'))
+  try {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { 'dsh-ops': '^0.1.0' }, dsh: { profile: { bundles: [] } } }), 'utf8')
+    mkdirSync(join(dir, 'node_modules', 'dsh-ops'), { recursive: true })
+    writeFileSync(join(dir, 'node_modules', 'dsh-ops', 'package.json'), JSON.stringify({ name: 'dsh-ops', version: '0.1.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }), 'utf8')
+    assert.deepEqual(codes(diagnoseConflicts(readConflictWorld(dir))), ['not-registered'])
+    writeDisabledNames(dir, ['dsh-ops'])
+    assert.deepEqual(readConflictWorld(dir).disabled, ['dsh-ops'])
+    assert.deepEqual(codes(diagnoseConflicts(readConflictWorld(dir))), ['disabled'])
+    // 自定义 stateDir 的调用方自己给名单，磁盘上的 marker 不该偷偷生效。
+    assert.deepEqual(readConflictWorld(dir, { disabled: [] }).disabled, [])
+    assert.deepEqual(codes(diagnoseConflicts(readConflictWorld(dir, { disabled: [] }))), ['not-registered'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('a declared plugin that is not installed is an error, with a way out', () => {

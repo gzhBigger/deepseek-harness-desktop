@@ -254,6 +254,13 @@ const stub = `  <script>
       document.documentElement.dataset.theme = 'dark'
     }
     const emptySources = window.location.hash.includes('empty')
+    // 停用在预览里要真的可点：页面成功后会重读 installed()，所以状态放在桩里而不是写死。
+    const pausedPreview = new Set(['@changfenhuang/dsh-genui'])
+    const installedEntry = (name, spec, version) => ({
+      name, spec, version,
+      enabled: !pausedPreview.has(name),
+      disabled: pausedPreview.has(name),
+    })
     window.__DSH_MARKET__ = {
       sources: async () => emptySources
         ? { items: [], selected: '' }
@@ -288,9 +295,14 @@ const stub = `  <script>
         }
       },
       installed: async () => ({ items: [
-        { name: 'dsh-plugin-kit', spec: 'link:D:/workspace/research/deepseek-harness-plugins/dsh-plugin-kit', version: '0.4.2' },
-        { name: '@changfenhuang/dsh-genui', spec: 'github:omdsh-dev/dsh-genui', version: '0.9.1' },
+        installedEntry('dsh-plugin-kit', 'link:D:/workspace/research/deepseek-harness-plugins/dsh-plugin-kit', '0.4.2'),
+        installedEntry('@changfenhuang/dsh-genui', 'github:omdsh-dev/dsh-genui', '0.9.1'),
       ] }),
+      setEnabled: async (name, enabled) => {
+        if (enabled) pausedPreview.delete(name)
+        else pausedPreview.add(name)
+        return { ok: true, name, enabled }
+      },
       // README 预览的示例：节点树形状与主进程一致，对话框、图片与排版都能直接看到。
       readme: async request => ({
         ok: true,

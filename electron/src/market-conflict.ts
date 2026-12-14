@@ -12,6 +12,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { readDisabledNames } from './market-disabled.ts'
 import type { ProfileManifest } from './market-install.ts'
 
 /** One plugin as the profile knows it. */
@@ -68,6 +69,8 @@ export interface ConflictWorld {
   readonly store?: StoreFacts
   /** The runtime's DSH version, for context in messages. */
   readonly dshVersion?: string
+  /** Names the shell recorded as deliberately disabled (`.market/disabled.json`) — shell state, not DSH's. */
+  readonly disabled?: readonly string[]
 }
 
 /** One thing that is wrong, with the evidence that says so. */
@@ -76,6 +79,7 @@ export interface ConflictFinding {
   readonly code:
     | 'missing-install'
     | 'not-registered'
+    | 'disabled'
     | 'duplicate-bundle'
     | 'orphan-install'
     | 'not-a-plugin'
@@ -115,6 +119,7 @@ export function diagnoseConflicts(world: ConflictWorld): readonly ConflictFindin
   const findings: ConflictFinding[] = []
   const facts = new Map(world.installed.map(fact => [fact.name, fact]))
   const declared = new Set(Object.keys(world.dependencies))
+  const paused = world.disabled ?? []
 
   // A bundle listed twice loads twice; on a patch layer that means the same hook installed twice.
   const seenBundles = new Set<string>()
@@ -164,13 +169,23 @@ export function diagnoseConflicts(world: ConflictWorld): readonly ConflictFindin
     // Installed and declared, but the profile never loads it: the half-state that looks like
     // "the plugin installed but nothing happened".
     if (!world.bundles.includes(name)) {
-      findings.push({
-        severity: 'warn',
-        code: 'not-registered',
-        subject: name,
-        message: `${name} 已安装，但没有登记进 dsh.profile.bundles，这个 profile 不会加载它`,
-        hint: '在市场里重装一次（安装会自动登记），或手工把名字加进该列表',
-      })
+      // 「停用」与「从没登记」在 harness 眼里一模一样（都不贡献层），区别只在壳自己的记录里：
+      // 用户主动停的就别报成事故，没动过手的半状态才需要提醒。
+      findings.push(paused.includes(name)
+        ? {
+            severity: 'info',
+            code: 'disabled',
+            subject: name,
+            message: `${name} 已停用：依赖和文件都还在，但没有登记进 dsh.profile.bundles，所以不加载`,
+            hint: '在「已安装的插件」里点「启用」即可恢复（需要重启应用）',
+          }
+        : {
+            severity: 'warn',
+            code: 'not-registered',
+            subject: name,
+            message: `${name} 已安装，但没有登记进 dsh.profile.bundles，这个 profile 不会加载它`,
+            hint: '在市场里重装一次（安装会自动登记），或手工把名字加进该列表',
+          })
     }
     const wanted = bareVersion(spec)
     if (fact.version !== undefined && wanted !== '' && !spec.includes(':') && fact.version !== wanted) {
@@ -306,7 +321,7 @@ function readInstalledFact(profileDir: string, name: string, spec: string): Inst
  */
 export function readConflictWorld(
   profileDir: string,
-  options: { readonly store?: StoreFacts; readonly dshVersion?: string } = {},
+  options: { readonly store?: StoreFacts; readonly dshVersion?: string; readonly disabled?: readonly string[] } = {},
 ): ConflictWorld {
   let manifest: ProfileManifest = {}
   try {
@@ -362,6 +377,8 @@ export function readConflictWorld(
     dependencies,
     bundles,
     installed,
+    // 缺省读壳自己的记录；调用方（服务层）用自定义 stateDir 时可以显式传。
+    disabled: [...(options.disabled ?? readDisabledNames(profileDir))],
     workspaceMarkers,
     ...(options.store === undefined ? {} : { store: options.store }),
     ...(options.dshVersion === undefined ? {} : { dshVersion: options.dshVersion }),

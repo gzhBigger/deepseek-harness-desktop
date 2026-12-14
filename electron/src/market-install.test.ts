@@ -17,6 +17,7 @@ import {
   describeProgress,
   resolveMarketRuntime,
   runMarketAction,
+  withBundleEntry,
   withBundleRegistration,
   type MarketInstallOptions,
   type ProfileManifest,
@@ -58,6 +59,27 @@ test('a plugin must also be registered as a profile bundle, and registration is 
   const removed = withBundleRegistration(added.manifest, 'dsh-git-panel', 'uninstall')
   assert.equal(removed.changed, true)
   assert.deepEqual((removed.manifest.dsh?.profile as { bundles: string[] }).bundles, ['@deepseek-ai/dsh-base'])
+})
+
+test('an update rewrites the dependency but never the registration bit', () => {
+  // 已停用的插件点「更新」不能顺手被重新启用：更新只该换版本。
+  const base: ProfileManifest = { dependencies: { 'dsh-git-panel': '0.1.20' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } } }
+  const updated = withBundleRegistration(base, 'dsh-git-panel', 'update')
+  assert.equal(updated.changed, false)
+  assert.equal(updated.manifest, base)
+})
+
+test('disabling and enabling writes exactly one bit in the bundle list', () => {
+  const base: ProfileManifest = { dependencies: { 'dsh-ops': '^0.1.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-ops'] } } }
+  const off = withBundleEntry(base, 'dsh-ops', false)
+  assert.equal(off.changed, true)
+  assert.deepEqual((off.manifest.dsh?.profile as { bundles: string[] }).bundles, ['@deepseek-ai/dsh-base'])
+  // 依赖与其它字段原样保留——停用不碰安装。
+  assert.deepEqual(off.manifest.dependencies, base.dependencies)
+  assert.equal(withBundleEntry(off.manifest, 'dsh-ops', false).changed, false)
+  const on = withBundleEntry(off.manifest, 'dsh-ops', true)
+  assert.equal(on.changed, true)
+  assert.deepEqual((on.manifest.dsh?.profile as { bundles: string[] }).bundles, ['@deepseek-ai/dsh-base', 'dsh-ops'])
 })
 
 test('registration survives a profile that never had a bundle list', () => {

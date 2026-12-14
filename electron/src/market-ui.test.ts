@@ -156,6 +156,21 @@ test('opening installed runs the unchecked checks in the background', () => {
   assert.match(script, /!item\.checked && !item\.checking/u)
 })
 
+test('a paused plugin stays on the list, dimmed, with 启用 instead of disappearing', () => {
+  assert.match(script, /api\.setEnabled\(/u, 'the toggle must go through the shell IPC, not edit the profile from the page')
+  assert.match(script, /card\.classList\.add\('is-off'\)/u, 'a paused card must be marked, or it looks enabled')
+  assert.match(page, /\.card\.is-off\s*\{[^}]*opacity/u, 'paused must dim the card, not hide it: 启用 has to stay reachable')
+  assert.match(script, /toggle\.textContent = entry\.enabled \? '停用' : '启用'/u)
+  assert.match(script, /if \(!entry\.enabled\) badges\.push\(\{ text: entry\.disabled \? '已停用' : '未启用'/u)
+  const start = script.indexOf('async function toggleEnabled')
+  const end = script.indexOf('async function checkOne', start)
+  assert.ok(start !== -1 && end > start, 'toggleEnabled must exist on its own, before checkOne')
+  const toggle = script.slice(start, end)
+  assert.doesNotMatch(toggle, /act\('(uninstall|install|update)'/u, 'pausing is not an install action: dependencies and node_modules stay')
+  assert.match(toggle, /await refreshInstalledView\(\)/u, 'the card must re-render from the profile after the toggle')
+  assert.match(script, /个已安装' \+ \(off > 0 \? ' · ' \+ String\(off\) \+ ' 个已停用'/u, 'the summary must say how many are paused')
+})
+
 test('converted plugins are compared through their recorded source, not written off as non-registry', () => {
   assert.match(script, /entry\.source === 'registry' \|\| entry\.source === 'agent-plugin'/u)
   assert.match(script, /entry\.source === 'other'/u)
