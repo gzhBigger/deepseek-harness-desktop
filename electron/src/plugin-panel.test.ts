@@ -77,6 +77,12 @@ interface Harness {
   readonly bailEvents: { name: string; payload: Record<string, unknown> }[]
   readonly insertTexts: string[]
   readonly pickListeners: ((pick: unknown) => void)[]
+  /** The fake document the inert hold reads (`focusDocument: true` boots only). */
+  readonly focusDocument: { activeElement: unknown; body: unknown; [key: string]: unknown }
+  /** What the fake DSH tried to focus, and whether the sidebar was inert at the time. */
+  readonly focusStats: { toggleSawInert: boolean; blocked: number }
+  /** Deliver one `browser-open-pane` request, as the shell's main process would. */
+  openPane(request: Record<string, unknown>): Promise<void>
   /** Render the registered pane-tab body, then run the effects it registered. */
   renderPanel(props?: Record<string, unknown>): FakeElement
   /** Run one pick through the panel's onPick subscription. */
@@ -87,13 +93,52 @@ interface Harness {
  * Boot the plugin the way DSH does: module loader → factory → apply → render.
  * @param options.chipApplies - what `scope.bail('slash/input-insert-reference')` answers.
  */
-function boot(options: { chipApplies?: boolean; browserEnabled?: boolean } = {}): Harness {
+function boot(options: { chipApplies?: boolean; browserEnabled?: boolean; focusDocument?: boolean; expanded?: boolean } = {}): Harness {
   const react = makeReact()
   const registered: Registered[] = []
   const calls: string[] = []
   const bailEvents: { name: string; payload: Record<string, unknown> }[] = []
   const insertTexts: string[] = []
   const pickListeners: ((pick: unknown) => void)[] = []
+  const openPaneListeners: ((request: Record<string, unknown>) => void)[] = []
+  // The inert hold reads `document`; DSH focusing the pane is modelled by moving `activeElement`.
+  const focusBody = { id: 'body' }
+  const focusComposer: { id: string; isConnected: boolean; closest: () => null; focus: () => void } = {
+    id: 'composer', isConnected: true, closest: () => null, focus: () => { focusDocument.activeElement = focusComposer },
+  }
+  // DSH marks the right sidebar's DOM owner with `data-sidebar-right-session`. The panel holds it
+  // inert while the agent's open runs, which is what turns DSH's `focus()` into a no-op.
+  const ownerAttributes: Record<string, string> = {}
+  const sidebarOwner = {
+    dataset: { sidebarRightSession: 'session-1' } as Record<string, unknown>,
+    isConnected: true,
+    closest: () => null,
+    hasAttribute: (name: string) => Object.prototype.hasOwnProperty.call(ownerAttributes, name),
+    getAttribute: (name: string) => (Object.prototype.hasOwnProperty.call(ownerAttributes, name) ? ownerAttributes[name] : null),
+    setAttribute: (name: string, value: string) => { ownerAttributes[name] = value },
+    removeAttribute: (name: string) => { delete ownerAttributes[name] },
+  }
+  const focusStats = { toggleSawInert: false, blocked: 0 }
+  const focusPane = {
+    id: 'pane',
+    isConnected: true,
+    // DSH marks the whole right sidebar with this attribute (`commandTarget` relies on it too).
+    closest: (selector: string) => (selector === '[data-sidebar-right-session]' ? { id: 'sidebar-owner' } : null),
+    focus: () => { if (sidebarOwner.hasAttribute('inert')) { focusStats.blocked += 1; return } focusDocument.activeElement = focusPane },
+  }
+  const focusDocument: { activeElement: unknown; body: unknown; [key: string]: unknown } = {
+    activeElement: focusComposer,
+    body: focusBody,
+    // The plugin injects its stylesheet during apply, so the document needs the piece it touches.
+    documentElement: focusBody,
+    head: { appendChild: () => {} },
+    querySelector: () => null,
+    querySelectorAll: (selector: string) => (selector === '[data-sidebar-right-session]' ? [sidebarOwner] : []),
+    getElementById: () => null,
+    createElement: () => ({ dataset: {} as Record<string, unknown>, textContent: '' }),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
 
   let loaded: { id: string; factory: (require: (name: string) => unknown) => { apply: (ctx: unknown) => void } } | undefined
   const globalScope = globalThis as unknown as Record<string, unknown>
@@ -115,6 +160,9 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean } = {})
     value: { userAgent: '', clipboard: { writeText: async () => {} } },
     configurable: true,
   })
+  // Only the focus tests get a document; every other test runs without one on purpose.
+  if (options.focusDocument === true) globalScope.document = focusDocument
+  else delete globalScope.document
   globalScope.fetch = async () => ({
     ok: true,
     status: 200,
@@ -125,9 +173,11 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean } = {})
     }),
   })
   globalScope.__DSH_DESKTOP_BROWSER__ = {
-    command: async () => ({ ok: true }),
+    // `visible: true` keeps the open handler from scheduling its 1.2 s re-focus check.
+    command: async () => ({ ok: true, visible: true }),
     subscribe: () => () => {},
     onPick: (listener: (pick: unknown) => void) => { pickListeners.push(listener); return () => {} },
+    onOpenPane: (listener: (request: Record<string, unknown>) => void) => { openPaneListeners.push(listener); return () => {} },
   }
 
   // eslint-disable-next-line no-new-func -- the plugin is evaluated the way DSH evaluates it
@@ -165,7 +215,16 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean } = {})
     },
     inputTriggers: { registerSource: (source: { name: string }) => { calls.push(`registerSource(${source.name})`); return () => {} } },
     sidebarRightTabs: { register: (definition: { id: string }) => { calls.push(`tab.register(${definition.id})`); return () => {} } },
-    sidebarRight: { registerCloseHandler: () => { calls.push('registerCloseHandler'); return () => {} } },
+    sidebarRight: {
+      registerCloseHandler: () => { calls.push('registerCloseHandler'); return () => {} },
+      // The agent's "show this page" reuses the session's browser tab; focusing it is exactly what
+      // takes the DOM focus, so the fake pane moves `activeElement` to model DSH doing that.
+      tabsIn: () => [{ id: 'tab-1', kind: 'desktop-browser', title: 'Browser' }],
+      isExpanded: () => options.expanded !== false,
+      toggleExpanded: () => { calls.push('sidebar.toggleExpanded'); focusStats.toggleSawInert = sidebarOwner.hasAttribute('inert'); focusPane.focus() },
+      focus: () => { calls.push('sidebar.focus'); focusPane.focus() },
+      openTabIn: () => {},
+    },
     locale: { register: () => () => {}, bind: () => (key: string) => key },
   }
   const ctx = {
@@ -194,6 +253,13 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean } = {})
     bailEvents,
     insertTexts,
     pickListeners,
+    focusDocument,
+    focusStats,
+    openPane: async (request) => {
+      assert.ok(openPaneListeners.length > 0, 'the panel never subscribed to browser-open-pane')
+      for (const listener of openPaneListeners) listener(request)
+      await new Promise((resolve) => { setTimeout(resolve, 0) })
+    },
     renderPanel: (props = panelProps) => {
       const panel = registered.find((entry) => entry.name === 'sidebar.right.pane.tab')
       assert.ok(panel !== undefined, `pane body was never registered (got: ${registered.map((entry) => entry.name).join(', ')})`)
@@ -212,7 +278,7 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean } = {})
 }
 
 /** `apply` registers the pane body asynchronously (it first reads the saved settings). */
-async function bootSettled(options: { chipApplies?: boolean; browserEnabled?: boolean } = {}): Promise<Harness> {
+async function bootSettled(options: Parameters<typeof boot>[0] = {}): Promise<Harness> {
   const harness = boot(options)
   await new Promise((resolve) => { setTimeout(resolve, 20) })
   return harness
@@ -363,13 +429,35 @@ test('the panel can be asked to open the sidebar browser tab', () => {
   // The shell sends `browser-open-pane` when the agent wants the user to see a page but no panel
   // is on screen; only the client half can open a pane.
   assert.match(SOURCE, /bridge\.onOpenPane\(/u)
-  assert.match(SOURCE, /openBrowserPaneTab = \(sessionId\) => \{/u)
+  // The open runs behind the inert hold: DSH focuses the pane after every open/expand
+  // (`openWithPaneFocus`), and the agent asking to show a page must not take the caret.
+  assert.match(SOURCE, /openBrowserPaneTab = \(sessionId\) => withSidebarInert\(sessionId, \(\) => openBrowserTabHere\(sessionId\)\)/u)
   assert.match(SOURCE, /openTabIn\(sessionId, BROWSER_TAB_KIND/u)
   // Visibility must be *asked*, not guessed from the DOM: keepMounted keeps other sessions' panel
   // bodies in the document, so `querySelector('.dsb-bar')` is a false positive (it cost us a
   // broken auto-open). The shell answers `panelVisible`.
   assert.match(SOURCE, /name: 'panelVisible'/u)
   assert.equal(SOURCE.includes("querySelector('.dsb-bar')"), false)
+})
+test('the agent opening the pane never blurs the composer', async () => {
+  // DSH focuses the pane when it expands (`openWithPaneFocus`); the agent's "show this page" used
+  // to swallow the caret out of the composer mid-typing (用户实报：「打一半没法继续」). The open
+  // runs while the sidebar is `inert`, so DSH's `focus()` is a no-op and focus never moves — no
+  // blur, no lost keystroke, no cancelled IME composition.
+  const harness = await bootSettled({ focusDocument: true, expanded: false })
+  const before = harness.focusDocument.activeElement
+  await harness.openPane({ sessionId: 'session-1', tabId: 'session-1::tab-1', expand: false })
+  assert.equal(harness.focusDocument.activeElement, before, 'the pane took the focus out of the composer')
+  assert.equal(harness.focusStats.toggleSawInert, true, 'the expansion did not run behind an inert sidebar')
+  assert.ok(harness.focusStats.blocked > 0, 'nothing tried to focus the pane, so the test proves nothing')
+})
+test('an already-open sidebar takes no focus either', async () => {
+  const harness = await bootSettled({ focusDocument: true, expanded: true })
+  const before = harness.focusDocument.activeElement
+  await harness.openPane({ sessionId: 'session-1', tabId: 'session-1::tab-1', expand: false })
+  assert.equal(harness.focusDocument.activeElement, before)
+  assert.equal(harness.focusStats.toggleSawInert, false)
+  assert.ok(harness.focusStats.blocked > 0, 'the focus call was not blocked by the inert hold')
 })
 test('the panel tells the shell when it is off screen', () => {
   // Off-screen (collapsed sidebar, another tab, too small) is reported as `onScreen: false` on the

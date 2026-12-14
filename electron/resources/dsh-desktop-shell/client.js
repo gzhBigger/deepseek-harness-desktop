@@ -1918,6 +1918,99 @@ window.__ModuleLoader__.load({
     let paneSidebar = null;
 
     /**
+     * 焦点护栏：agent 触发的侧栏「打开 / 展开 / 聚焦」**不许抢走用户在别处的焦点**。
+     *
+     * DSH 的右侧栏在任何一次 open / expand / focus 之后都会主动把 DOM 焦点移进 pane
+     * （`packages/client/ui-sidebar-right/src/client/shell/close-focus.ts` 的 `openWithPaneFocus`：
+     * flushSync(open) 之后 `visibleSidebarPane(...).focus()`），这是给「用户自己点开」设计的。
+     * 但 agent 每次导航都会请壳打开/聚焦浏览器 tab，于是用户正在输入框里打字时焦点被夺走，
+     * 只能再用鼠标点回来（用户实报：「打一半没法继续」）。
+     *
+     * 做法：调用前记住 `document.activeElement`，调用后（以及下一个宏任务/帧）如果焦点**落进了
+     * 侧栏**或者掉到 `body`/`null`，就还回原来那个元素；用户这期间自己点了别处则绝不抢回来。
+     * 原本就没有焦点（body）或用户本来就在侧栏里时完全不介入。
+     *
+     * @param {Function} run - 真正会改动侧栏的动作（必须同步返回）。
+     * @returns {*} 动作的返回值。
+     */
+    /**
+     * 让 DSH 的「展开 / 聚焦侧栏」**不碰焦点**：先把侧栏的 seat 标成 `inert`，再执行动作。
+     *
+     * DSH 的 `toggleExpanded()` 走 `host.openWithFocus`，`flushSync` 提交之后会调用
+     * `visibleSidebarPane(document, sessionId, paneId)?.focus({ preventScroll: true })`
+     * （`packages/client/ui-sidebar-right/src/client/shell/close-focus.ts` 的 `openWithPaneFocus`）。
+     * 这是为「用户自己点开」设计的；agent 每次要求显示页面都会触发，用户正在输入框里打字时
+     * 焦点被夺走、输入法候选被取消（用户实报：「打一半没法继续」）。
+     *
+     * `inert` 子树里的元素不可聚焦，DSH 的 `focus()` 于是变成 no-op——**焦点根本不离开**，
+     * 而不是「先被拿走再还回去」（还回去会打断一次输入，正是上一版方案被否掉的原因）。
+     *
+     * 用户本来就在侧栏里、或宿主没有 DOM 时都不介入；侧栏 seat 找不到时退化为全部 seat。
+     *
+     * @param {string} sessionId - 动作目标会话（只冻结它自己的 seat；空串表示不限定）。
+     * @param {Function} run - 会展开/聚焦侧栏的 DSH 调用。
+     * @returns {*} 动作的返回值。
+     */
+    function withSidebarInert(sessionId, run) {
+      const doc = typeof document === 'undefined' ? undefined : document;
+      if (doc === undefined || doc === null || typeof doc.querySelectorAll !== 'function') return run();
+      let owners;
+      try {
+        owners = Array.from(doc.querySelectorAll('[data-sidebar-right-session]'));
+      } catch {
+        return run();
+      }
+      if (owners.length === 0) return run();
+      const active = doc.activeElement;
+      if (active !== null && active !== undefined && typeof active.closest === 'function'
+        && active.closest('[data-sidebar-right-session]') !== null) {
+        // 用户自己就在侧栏里操作：DSH 把焦点留在侧栏是预期行为。
+        return run();
+      }
+      const matching = owners.filter((element) => element !== null && element !== undefined
+        && element.dataset !== undefined && (sessionId === '' || element.dataset.sidebarRightSession === sessionId));
+      const targets = matching.length === 0 ? owners : matching;
+      const saved = [];
+      for (const element of targets) {
+        try {
+          saved.push({ element, had: element.hasAttribute('inert'), value: element.getAttribute('inert') });
+          element.setAttribute('inert', '');
+        } catch {
+          // 不是真实元素（测试桩/页面正在卸载）：跳过。
+        }
+      }
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        for (const entry of saved) {
+          try {
+            if (entry.had) entry.element.setAttribute('inert', entry.value);
+            else entry.element.removeAttribute('inert');
+          } catch {
+            // 同上。
+          }
+        }
+      };
+      let value;
+      try {
+        value = run();
+      } finally {
+        // 展开时的 React 提交是同步的，但焦点调用可能落在同一帧的后面：保持到下一帧再放开。
+        const wind = typeof window === 'undefined' ? undefined : window;
+        if (wind !== undefined && wind !== null && typeof wind.requestAnimationFrame === 'function') {
+          wind.requestAnimationFrame(() => {
+            if (typeof wind.setTimeout === 'function') wind.setTimeout(release, 0);
+            else release();
+          });
+        } else {
+          release();
+        }
+      }
+      return value;
+    }
+
+    /**
      * DSH 的会话运行状态（`uiSession.sessionStatus`）。
      *
      * 遮罩要跟着 **agent 的回合**走，而不是跟着每一次工具调用走：两次调用之间模型要思考几秒到几十秒，
@@ -2091,7 +2184,11 @@ window.__ModuleLoader__.load({
           //   "显示页面"会造一堆标签；因此**先复用本会话已有的同类 tab**（`tabsIn`），没有才开；
           // - `focus(tabId)` 聚焦已有 tab；`isExpanded()` 是文档化的读法，只在明确 false 时展开。
           paneSidebar = scope.sidebarRight;
-          openBrowserPaneTab = (sessionId) => {
+          // agent 触发的「打开/复用/聚焦浏览器 tab」一律在侧栏 inert 期间执行：DSH 打开/展开
+          // 之后会把 DOM 焦点移进侧栏 pane，用户正在输入框里打字时会被打断（用户实报）。
+          // inert 让 DSH 那次 focus() 直接成为 no-op——焦点不会被拿走再还回来。
+          openBrowserPaneTab = (sessionId) => withSidebarInert(sessionId, () => openBrowserTabHere(sessionId));
+          const openBrowserTabHere = (sessionId) => {
             const sidebar = scope.sidebarRight;
             try {
               if (typeof sessionId === 'string' && sessionId !== '' && typeof sidebar.tabsIn === 'function') {
@@ -2448,7 +2545,8 @@ window.__ModuleLoader__.load({
                       ? tabs.find((tab) => tab !== null && typeof tab === 'object' && tab.kind === BROWSER_TAB_KIND)
                       : undefined;
                     if (ours !== undefined && typeof paneSidebar.focus === 'function') {
-                      paneSidebar.focus(ours.id);
+                      // 这里只是把对应的 tab 选中，同样不该把用户从输入框里拽出来。
+                      withSidebarInert(effectiveSessionId, () => paneSidebar.focus(ours.id));
                       report(`已聚焦侧栏里的浏览器 tab（${String(ours.id)}）`);
                     } else {
                       report('尚未检测到面板（页面继续在后台运行）');
