@@ -661,8 +661,8 @@ function installPanelBridge(): void {
     const url = event.senderFrame?.url ?? ''
     if (!url.startsWith('http://127.0.0.1:') && !url.startsWith('http://localhost:')) return
 
-    // The notification plugin's own event name (`tauriEventName`, default `dsh-notify`); the
-    // package-name spelling is kept for older configs.
+    // The embedded notification watcher emits `dsh-notify` (the old notification plugin's
+    // default `tauriEventName`); the package-name spelling is kept for older profiles.
     if (name === 'dsh-notify' || name === 'dsh-win-notify') {
       notificationEventCount += 1
       showNotification(payload)
@@ -1253,7 +1253,7 @@ function writeStoreMigration(profilePath: string, store: string): void {
   }
 }
 
-/** The notification plugin (`dsh-win-notify`) emits `{ title, body, sessionId }`. */
+/** The embedded notification watcher emits `{ title, body, sessionId }` (as the old plugin did). */
 function showNotification(payload: unknown): void {
   if (typeof payload !== 'object' || payload === null) return
   const record = payload as Record<string, unknown>
@@ -1693,20 +1693,16 @@ function desktopProfileName(): string {
 }
 
 /**
- * Install the plugins that ship inside the app into the user's DSH profile.
+ * Reconcile the user's DSH profile with what the shell ships, and retire old plugin packages.
  *
- * They used to come from the market as `dsh-plugin-kit`; the shell now links each package into the
- * profile's `node_modules` and registers it in `dsh.profile.bundles`, which is what the harness
- * actually loads (each package brings its own `dsh.bundle.patch`). Runs every start, is idempotent,
- * and backs up whatever it edits. The module logs each change itself, including a "ready, nothing
- * changed" line, so a swallowed failure cannot look like a quiet no-op again.
+ * The notification watcher now lives inside the shell's overlay plugin, so no plugin packages are
+ * shipped any more; this still runs every start (even without a resources/plugins directory) to
+ * remove retired rows and manifest entries left by older versions (plugin-kit, the old panels,
+ * dsh-win-notify). Runs after profile seeding, is idempotent, and backs up whatever it edits. The
+ * module logs each change itself, so a swallowed failure cannot look like a quiet no-op again.
  */
 function installBundledPlugins(): void {
   const pluginsRoot = app.isPackaged ? join(process.resourcesPath, 'plugins') : join(app.getAppPath(), 'resources', 'plugins')
-  if (!existsSync(pluginsRoot)) {
-    pushLog('随壳插件：安装包里没有 resources/plugins，跳过（开发环境先跑 node scripts/prepare-plugins.mjs）')
-    return
-  }
   const result = provisionBundledPlugins({
     pluginsRoot,
     profileDir: join(harnessHomeDirectory(), 'profiles', desktopProfileName()),
@@ -2084,14 +2080,14 @@ async function driveSmokeCrash(): Promise<void> {
 }
 
 /**
- * Test-only: prove the notification plugin's emit actually reaches the shell.
+ * Test-only: prove the notification event actually reaches the shell.
  *
- * The plugin's client half emits its own `tauriEventName` (default `dsh-notify`) through the preload's
- * Tauri-compatible bridge. The shell once allowlisted the *package* name `dsh-win-notify` instead, and
- * because `emit` resolves either way, the plugin believed the shell had shown the notification and
- * skipped its own browser fallback — the user saw nothing, with no error anywhere. This driver emits
- * one name the shell accepts and one it refuses, from the real product page, and records what happened
- * to each. Enabled by `DSH_DESKTOP_SMOKE_NOTIFY=1`.
+ * The embedded watcher emits `dsh-notify` through the preload's Tauri-compatible bridge. The shell
+ * once allowlisted only the *package* name `dsh-win-notify`, and because `emit` resolves either way,
+ * the plugin believed the shell had shown the notification and skipped its own browser fallback —
+ * the user saw nothing, with no error anywhere. This driver emits one name the shell accepts and one
+ * it refuses, from the real product page, and records what happened to each. Enabled by
+ * `DSH_DESKTOP_SMOKE_NOTIFY=1`.
  */
 async function driveSmokeNotify(): Promise<void> {
   const report: Record<string, unknown> = {}

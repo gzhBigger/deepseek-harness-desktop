@@ -1,22 +1,18 @@
 /**
- * Provision the plugins that ship with the shell into the DSH profile.
+ * Reconcile the DSH profile with what the shell ships, and retire old plugin packages.
  *
- * The four panels (git changes, run configurations, workspace categories, sidebar width) used to be
- * installed from the market as `dsh-plugin-kit` and its children. The user asked for them to travel
- * with the shell instead of being maintained separately, so:
+ * History: the four panels used to be installed from the market as `dsh-plugin-kit` and its
+ * children, and later shipped next to the app under `resources/plugins`. The desktop shell now
+ * ships no plugin packages at all: the four panels are profile plugins, and notifications are
+ * embedded in the shell's overlay plugin. The generic shipping path below is kept (its
+ * `readShippedPlugins`/`linkPackage` logic is unit-tested), while the module's job at every start is
+ * to remove retired manifest entries and patch rows left behind by older versions (`dsh-plugin-kit`,
+ * the MCP/Skills and ONE-WAY windows, and `dsh-win-notify`), even when `pluginsRoot` does not exist.
  *
- * - the compiled plugins are packed next to the app (`resources/plugins`, see
- *   `scripts/prepare-plugins.mjs`);
- * - this module links each one into the profile's `node_modules`, which is where the loader entries
- *   resolve package names from, and registers each package in the profile's
- *   `dsh.profile.bundles` — the list the harness actually loads. Each shipped package carries its
- *   own `dsh.bundle.patch` (a `- insert:` row), so *registering the package* is the whole injection:
- *   writing `{ id, name }` rows into the user's patch does not work, because a top-level patch entry
- *   that carries a `name` is only an assertion that the row already exists (see the vendor loader's
- *   `applyEntryPatches`) and never inserts one. Links, not copies: the app updates in place and the
- *   profile must not keep a stale duplicate;
- * - `dsh-plugin-kit` is removed from the profile: its only remaining job was hosting settings tabs,
- *   and the MCP/Skills and ONE-WAY windows now own those features.
+ * Shipped packages, when present, are linked into the profile's `node_modules` (where loader entries
+ * resolve package names from) and registered in `dsh.profile.bundles` — the list the harness
+ * actually loads; each package carries its own `dsh.bundle.patch` (`- insert:` row). Links, not
+ * copies, so an update in place never leaves a stale duplicate.
  *
  * Every step is idempotent and the profile files are backed up before they are changed, because this
  * runs on every start against a file the user may have hand-edited.
@@ -28,9 +24,9 @@ import { basename, dirname, join } from 'node:path'
 import type { DshConfigStore } from './dsh-config.ts'
 
 /** Plugin rows/names that the shell now owns and must not be loaded as plugins any more. */
-const RETIRED_ROWS = ['dsh-oneway-usage-monitor', 'dsh-mcp-skill-manager', 'dsh-plugin-kit', 'plugin-kit']
-const RETIRED_DEPENDENCIES = ['dsh-plugin-kit']
-const RETIRED_BUNDLES = ['dsh-plugin-kit']
+const RETIRED_ROWS = ['dsh-oneway-usage-monitor', 'dsh-mcp-skill-manager', 'dsh-plugin-kit', 'plugin-kit', 'win-notify', 'dsh-win-notify']
+const RETIRED_DEPENDENCIES = ['dsh-plugin-kit', 'dsh-win-notify']
+const RETIRED_BUNDLES = ['dsh-plugin-kit', 'dsh-win-notify']
 
 export interface ProvisionResult {
   readonly ok: boolean
@@ -185,7 +181,8 @@ function linkPackage(profileDir: string, name: string, target: string, log?: (li
 }
 
 /**
- * Remove `dsh-plugin-kit` from the profile's dependencies and bundle list.
+ * Remove retired plugin packages (formerly `dsh-plugin-kit` and `dsh-win-notify`) from the
+ * profile's dependencies and bundle list.
  *
  * Editing JSON rather than running pnpm: no network, no chance of a half-finished install, and the
  * profile keeps working even if the package itself is still on disk.
@@ -277,7 +274,6 @@ export function ensureProfileBundles(profileDir: string, names: readonly string[
 export function provisionBundledPlugins(options: ProvisionOptions): ProvisionResult {
   const log = options.log ?? (() => {})
   const shipped = readShippedPlugins(options.pluginsRoot)
-  if (shipped.size === 0) return { ok: true, linked: [], unchanged: 0, removedBundles: 0, removedRows: 0, addedBundles: [], reason: '安装包里没有随壳插件' }
 
   const linked: string[] = []
   const displaced: string[] = []
@@ -299,9 +295,13 @@ export function provisionBundledPlugins(options: ProvisionOptions): ProvisionRes
     log(`随壳插件：已把 ${String(registration.added.length)} 个插件登记进 profile 的 bundle 列表（${registration.added.join(', ')}）`)
   }
   if (manifest.dependencies > 0 || manifest.bundles > 0) {
-    log(`随壳插件：已从 profile 移除 dsh-plugin-kit（依赖 ${String(manifest.dependencies)}、bundle ${String(manifest.bundles)}）`)
+    log(`随壳插件：已从 profile 移除退役插件（依赖 ${String(manifest.dependencies)}、bundle ${String(manifest.bundles)}）`)
   }
-  if (removedRows > 0) log(`随壳插件：已移除 ${String(removedRows)} 条旧插件行（ONE-WAY / MCP-Skills 由壳接管）`)
+  if (removedRows > 0) log(`随壳插件：已移除 ${String(removedRows)} 条旧插件行（ONE-WAY / MCP-Skills / 通知由壳接管）`)
+  if (shipped.size === 0 && linked.length === 0 && displaced.length === 0 && registration.added.length === 0
+    && manifest.dependencies === 0 && manifest.bundles === 0 && removedRows === 0) {
+    return { ok: true, linked, unchanged, removedBundles: manifest.bundles, removedRows, addedBundles: registration.added }
+  }
   if (linked.length === 0 && displaced.length === 0 && registration.added.length === 0
     && manifest.dependencies === 0 && manifest.bundles === 0 && removedRows === 0) {
     // A start that changed nothing must still say so: silence here used to mean a swallowed failure.

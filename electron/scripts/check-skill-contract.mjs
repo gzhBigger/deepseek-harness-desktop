@@ -28,7 +28,7 @@ function nodeModulesDir() {
   const entry = process.env.DSH_DESKTOP_DSH_ENTRY
   if (typeof entry === 'string' && entry !== '') {
     // .../node_modules/@deepseek-ai/dsh/lib/bin.js → .../node_modules
-    candidates.push(resolve(dirname(entry), '..', '..', '..', '..'))
+    candidates.push(resolve(dirname(entry), '..', '..', '..'))
   }
   // Installed builds keep the runtime inside the app ASAR, with the physical half beside it.
   candidates.push('D:\\Program Files\\DSH Desktop\\resources\\app.asar.unpacked\\dsh\\node_modules')

@@ -47,7 +47,9 @@ export interface OverlayOptions {
  *    This distribution hides those product-level entries and keeps the plain 设置 trigger, which
  *    is what makes the sidebar footer useful without a DeepSeek account. The account plugin's
  *    other surfaces (onboarding, quota notices, model sign-in) go with it: a hidden login that
- *    still pops dialogs would be worse than no login;
+ *    still pops dialogs would be worse than no login. DSH 0.3 split the account notification
+ *    surface into its own plugin, so that row is disabled as well (it depends on the account
+ *    settings plugin disabled just below);
  * 4. insert the panel plugin shipped with the shell, with whatever the plugin needs
  *    (currently the native tool endpoint);
  * 5. point the shipped MCP client at the shell's browser-tool bridge — unless the plugin
@@ -65,10 +67,11 @@ export function writeOverlay(appVersion: string, agentMcp?: AgentMcpEndpoint, op
     openBrowser: false
     printUrl: true
     surfaceContext: true
-    trustedHosts: []
 - id: ui-sidebar-browser
   disabled: true
 - id: ui-settings-account
+  disabled: true
+- id: ui-account-notifications
   disabled: true
 `
   const rows: string[] = []

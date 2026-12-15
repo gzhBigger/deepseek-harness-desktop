@@ -71,7 +71,28 @@ interface Registered {
   readonly definition: Record<string, unknown>
 }
 
+interface FakeStore<T> {
+  getSnapshot(): T
+  subscribe(listener: () => void): () => void
+  set(next: T): void
+}
+
+function makeStore<T>(initial: T): FakeStore<T> {
+  let value = initial
+  const listeners = new Set<() => void>()
+  return {
+    getSnapshot: () => value,
+    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    set: (next) => { value = next; for (const listener of [...listeners]) listener() },
+  }
+}
+
 interface Harness {
+  readonly notifications: {
+    readonly emitted: { name: string; payload: Record<string, unknown> }[]
+    readonly list: FakeStore<{ byId: Record<string, Record<string, unknown>> }>
+    readonly status: FakeStore<Map<string, unknown>>
+  }
   readonly registered: Registered[]
   readonly calls: string[]
   readonly bailEvents: { name: string; payload: Record<string, unknown> }[]
@@ -93,8 +114,19 @@ interface Harness {
  * Boot the plugin the way DSH does: module loader → factory → apply → render.
  * @param options.chipApplies - what `scope.bail('slash/input-insert-reference')` answers.
  */
-function boot(options: { chipApplies?: boolean; browserEnabled?: boolean; focusDocument?: boolean; expanded?: boolean } = {}): Harness {
+function boot(options: {
+  chipApplies?: boolean
+  browserEnabled?: boolean
+  focusDocument?: boolean
+  expanded?: boolean
+  notifications?: boolean
+  notifyRows?: Record<string, Record<string, unknown>>
+  notifyStatuses?: Record<string, unknown>
+} = {}): Harness {
   const react = makeReact()
+  const notifyList = makeStore<{ byId: Record<string, Record<string, unknown>> }>({ byId: structuredClone(options.notifyRows ?? {}) })
+  const notifyStatus = makeStore(new Map<string, unknown>(Object.entries(options.notifyStatuses ?? {})))
+  const notificationEmitted: { name: string; payload: Record<string, unknown> }[] = []
   const registered: Registered[] = []
   const calls: string[] = []
   const bailEvents: { name: string; payload: Record<string, unknown> }[] = []
@@ -179,6 +211,16 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean; focusD
     onPick: (listener: (pick: unknown) => void) => { pickListeners.push(listener); return () => {} },
     onOpenPane: (listener: (request: Record<string, unknown>) => void) => { openPaneListeners.push(listener); return () => {} },
   }
+  if (options.notifications === true) {
+    globalScope.__TAURI__ = {
+      event: {
+        emit: (name: string, payload: Record<string, unknown>) => { notificationEmitted.push({ name, payload }); return Promise.resolve() },
+        listen: () => Promise.resolve(() => {}),
+      },
+    }
+  } else {
+    delete globalScope.__TAURI__
+  }
 
   // eslint-disable-next-line no-new-func -- the plugin is evaluated the way DSH evaluates it
   new Function('window', SOURCE)(globalScope.window)
@@ -212,7 +254,9 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean; focusD
           return options.chipApplies === true
         },
       }),
+      ...(options.notifications === true ? { list: notifyList } : {}),
     },
+    ...(options.notifications === true ? { uiSession: { sessionStatus: notifyStatus } } : {}),
     inputTriggers: { registerSource: (source: { name: string }) => { calls.push(`registerSource(${source.name})`); return () => {} } },
     sidebarRightTabs: { register: (definition: { id: string }) => { calls.push(`tab.register(${definition.id})`); return () => {} } },
     sidebarRight: {
@@ -248,6 +292,7 @@ function boot(options: { chipApplies?: boolean; browserEnabled?: boolean; focusD
   }
 
   return {
+    notifications: { emitted: notificationEmitted, list: notifyList, status: notifyStatus },
     registered,
     calls,
     bailEvents,
@@ -424,6 +469,10 @@ test('the browser type is registered the way the source documents it', () => {
   // The account launcher is disabled too: in desktop mode it replaces the footer's settings seat
   // with a "更多" menu (设置 / 意见反馈 / 登录), so the footer gets a direct 设置 button instead.
   assert.match(OVERLAY_SOURCE, /- id: ui-settings-account\r?\n  disabled: true/u)
+  // DSH 0.3 moved account notifications into their own plugin; it waits on the disabled account
+  // settings service, so leave it off rather than booting with a pending entry warning.
+  assert.match(OVERLAY_SOURCE, /- id: ui-account-notifications\r?\n  disabled: true/u)
+  assert.equal(/trustedHosts/u.test(OVERLAY_SOURCE), false)
 })
 test('the panel can be asked to open the sidebar browser tab', () => {
   // The shell sends `browser-open-pane` when the agent wants the user to see a page but no panel
@@ -469,6 +518,54 @@ test('the panel tells the shell when it is off screen', () => {
   assert.match(SOURCE, /visible: onScreen && hasPageRef\.current === true/u)
   // And it must re-measure when visibility changes (collapse, tab switch, dock form change).
   assert.match(SOURCE, /\[visible, send, instanceId\]/u)
+})
+
+test('a finished session emits one dsh-notify event through the shell bridge', async () => {
+  const harness = await bootSettled({
+    notifications: true,
+    notifyRows: { 'session-1': { running: true, displayTitle: '测试会话', origin: 'main' } },
+  })
+  harness.notifications.list.set({
+    byId: { 'session-1': { running: false, displayTitle: '测试会话', origin: 'main' } },
+  })
+  assert.deepEqual(harness.notifications.emitted, [{
+    name: 'dsh-notify',
+    payload: { title: 'DSH 会话通知', body: '「测试会话」已执行完成', sessionId: 'session-1' },
+  }])
+})
+
+test('a pending interaction notifies once per key', async () => {
+  const harness = await bootSettled({
+    notifications: true,
+    notifyRows: { 'session-1': { running: false, displayTitle: '测试会话', origin: 'main' } },
+    notifyStatuses: {
+      'session-1': { pendingInteraction: { key: 'approval-1', kind: 'approval', toolName: 'Bash' } },
+    },
+  })
+  assert.deepEqual(harness.notifications.emitted, [{
+    name: 'dsh-notify',
+    payload: { title: 'DSH 需要人工处理', body: '「测试会话」需要审批：Bash', sessionId: 'session-1' },
+  }])
+  harness.notifications.status.set(new Map([
+    ['session-1', { pendingInteraction: { key: 'approval-1', kind: 'approval', toolName: 'Bash' } }],
+  ]))
+  assert.equal(harness.notifications.emitted.length, 1)
+  harness.notifications.status.set(new Map([
+    ['session-1', { pendingInteraction: { key: 'approval-2', kind: 'approval', toolName: 'Write', reason: '写入配置' } }],
+  ]))
+  assert.equal(harness.notifications.emitted.length, 2)
+  assert.deepEqual(harness.notifications.emitted[1]?.payload, {
+    title: 'DSH 需要人工处理', body: '「测试会话」需要审批（Write）：写入配置', sessionId: 'session-1',
+  })
+})
+
+test('subagent sessions do not notify completion by default', async () => {
+  const harness = await bootSettled({
+    notifications: true,
+    notifyRows: { 'sub-1': { running: true, displayTitle: '子代理', origin: 'subagent' } },
+  })
+  harness.notifications.list.set({ byId: { 'sub-1': { running: false, displayTitle: '子代理', origin: 'subagent' } } })
+  assert.deepEqual(harness.notifications.emitted, [])
 })
 
 /** Collect every `className` in the rendered tree (the tree is plain objects in this harness). */

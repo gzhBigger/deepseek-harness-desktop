@@ -252,9 +252,9 @@ if (isShellDocument()) {
  *
  * `dsh-desktop-shell`'s client half (`resources/dsh-desktop-shell/client.js`) notifies
  * the shell through `globalThis.__TAURI__.event.emit('dsh-desktop-shell', {action})`
- * and refreshes on `event.listen('dsh-desktop-state')`; the notification plugin emits its
- * `tauriEventName` (default `dsh-notify`) the same way. Rather than fork that plugin, this shell
- * provides the two methods it uses — and nothing else. There is no `core.invoke`, no path API, no
+ * and refreshes on `event.listen('dsh-desktop-state')`; its embedded notification watcher emits
+ * `dsh-notify` the same way. The shell only provides these two methods — and nothing else. There is
+ * no `core.invoke`, no path API, no
  * filesystem: a page that can reach this object still cannot ask the shell to do
  * anything beyond the allowlists below.
  */

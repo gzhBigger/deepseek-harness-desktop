@@ -212,7 +212,7 @@ export const SMOKE_MINISIGN_ENV = 'DSH_DESKTOP_SMOKE_MINISIGN'
 export const SMOKE_MENU_ENV = 'DSH_DESKTOP_SMOKE_MENU'
 /** Test-only: export the support bundle at startup and record where it went. */
 export const SMOKE_SUPPORT_ENV = 'DSH_DESKTOP_SMOKE_SUPPORT'
-/** Test-only: emit the notification plugin's event from the real page and record what the shell did. */
+/** Test-only: emit the shell's notification event from the real page and record what the shell did. */
 export const SMOKE_NOTIFY_ENV = 'DSH_DESKTOP_SMOKE_NOTIFY'
 /** Rolling shell log, written next to the other shell state. */
 export const SHELL_LOG_FILENAME = 'shell.log'
@@ -410,12 +410,12 @@ export const IPC = {
  * Events the DSH page may send to the shell (the `dsh-desktop-shell` action channel and
  * the notification bridge). Everything else is refused.
  *
- * The notification plugin's event name is its own `tauriEventName` setting, whose default — and the
- * name its README documents for shell integration — is `dsh-notify`, **not** the package name
- * `dsh-win-notify` this list carried for a long time. That mismatch was silent in the worst way:
- * `emit` resolves for names it refuses, the plugin treats "no throw" as "the shell showed it", and
- * so it never fell back to a browser notification either — the user simply saw nothing. Both names
- * are accepted now, and a refused name is reported (see `IPC.panelDropped`) instead of vanishing.
+ * The notification event name is `dsh-notify`, **not** the old package name `dsh-win-notify` this
+ * list carried for a long time. That mismatch was silent in the worst way: `emit` resolves for
+ * names it refuses, the sender treats "no throw" as "the shell showed it", and so it never fell
+ * back to a browser notification either — the user simply saw nothing. Notifications are now built
+ * into the shell's client watcher; both names are kept accepted for compatibility, and a refused
+ * name is reported (see `IPC.panelDropped`) instead of vanishing.
  */
 export const PANEL_EMIT_EVENTS = ['dsh-desktop-shell', 'dsh-notify', 'dsh-win-notify'] as const
 /** Per-run set of refused emit names, so one drift is reported once rather than per event. */

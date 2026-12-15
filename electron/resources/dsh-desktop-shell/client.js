@@ -397,6 +397,218 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // ── 内嵌通知（原 dsh-win-notify 插件的客户端行为） ─────────────────────
+    // 只读会话列表与人工干预状态，不注册任何服务；缺失接口时静默跳过，绝不拖垮页面。
+    const notifyConfig = {
+      tauriEventName: 'dsh-notify',
+      browserNotify: true,
+      includeSubagents: false,
+      titleTemplate: 'DSH 会话通知',
+      clientMessageTemplate: '「{title}」已执行完成',
+      maxMessageLength: 240,
+      interventions: true,
+      interventionTitle: 'DSH 需要人工处理',
+    };
+
+    function notifyTruncate(value, max) {
+      const text = String(value ?? '').trim();
+      return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
+    }
+
+    function notifyRenderTemplate(template, fields) {
+      return String(template ?? '').replace(/\{(title|turn|reason|detail)\}/g, (_, key) => (fields[key] === undefined ? '' : String(fields[key])));
+    }
+
+    function notifyInteractionBody(interaction) {
+      const kind = interaction?.kind;
+      if (kind === 'approval') {
+        const tool = interaction.toolName || '工具';
+        const reason = interaction.reason === undefined || interaction.reason === null ? '' : notifyTruncate(interaction.reason, 80);
+        return reason ? `需要审批（${tool}）：${reason}` : `需要审批：${tool}`;
+      }
+      if (kind === 'question' || kind === 'plan-review') {
+        const label = kind === 'question' ? '需要回答' : '需要审查计划';
+        const questions = Array.isArray(interaction.questions) ? interaction.questions : [];
+        const first = questions[0]?.question === undefined ? '' : notifyTruncate(questions[0].question, 120);
+        const suffix = questions.length > 1 ? `（共 ${questions.length} 个问题）` : '';
+        return first ? `${label}：${first}${suffix}` : `${label}${suffix}`;
+      }
+      return '需要人工干预';
+    }
+
+    function notifySnapshotStore(candidate) {
+      if (candidate === undefined || candidate === null) return undefined;
+      if (typeof candidate.getSnapshot !== 'function' || typeof candidate.subscribe !== 'function') return undefined;
+      return candidate;
+    }
+
+    function notifyEntriesOf(snapshot) {
+      if (snapshot === undefined || snapshot === null) return [];
+      if (snapshot instanceof Map) return snapshot.entries();
+      if (typeof snapshot[Symbol.iterator] === 'function') return snapshot;
+      return [];
+    }
+
+    function registerNotifications(ctx) {
+      if (ctx === undefined || ctx === null || typeof ctx.inject !== 'function') return;
+      let listStore;
+      let statusStore;
+      let pendingStore;
+      const prevRunning = new Map();
+      const lastInteractionKeys = new Map();
+      let permissionRequested = false;
+
+      const titleOf = (sessionId) => {
+        const fallback = `会话 ${String(sessionId).slice(0, 8)}`;
+        try {
+          const row = listStore === undefined ? undefined : listStore.getSnapshot()?.byId?.[sessionId];
+          return row?.displayTitle ?? row?.title ?? fallback;
+        } catch {
+          return fallback;
+        }
+      };
+
+      const browserNotify = (title, body, sessionId) => {
+        if (!notifyConfig.browserNotify) return;
+        const NotificationCtor = globalThis.Notification;
+        if (typeof NotificationCtor !== 'function') return;
+        const show = () => {
+          try {
+            new NotificationCtor(title, { body, tag: `dsh-win-notify-${sessionId}` });
+          } catch {
+            // 浏览器 Notification 失败不影响会话。
+          }
+        };
+        try {
+          if (NotificationCtor.permission === 'granted') {
+            show();
+          } else if (NotificationCtor.permission === 'default' && !permissionRequested && typeof NotificationCtor.requestPermission === 'function') {
+            permissionRequested = true;
+            const pending = NotificationCtor.requestPermission();
+            if (pending && typeof pending.then === 'function') {
+              pending.then((value) => { if (value === 'granted') show(); }).catch(() => {});
+            }
+          }
+        } catch {
+          // 权限请求异常忽略。
+        }
+      };
+
+      const shellNotify = (title, body, sessionId) => {
+        const events = tauriEvents();
+        if (events === undefined || typeof events.emit !== 'function') return false;
+        try {
+          void events.emit(notifyConfig.tauriEventName, { title, body, sessionId });
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      const notify = (title, body, sessionId) => {
+        if (!shellNotify(title, body, sessionId)) browserNotify(title, body, sessionId);
+      };
+
+      const notifyInteractionOnce = (sessionId, interaction) => {
+        const key = interaction?.key;
+        if (key === undefined || key === null) return;
+        if (lastInteractionKeys.get(sessionId) === key) return;
+        lastInteractionKeys.set(sessionId, key);
+        const body = notifyTruncate(`「${titleOf(sessionId)}」${notifyInteractionBody(interaction)}`, notifyConfig.maxMessageLength);
+        notify(notifyTruncate(notifyConfig.interventionTitle, 80), body, sessionId);
+      };
+
+      const checkInterventions = () => {
+        if (!notifyConfig.interventions) return;
+        for (const [sessionId, status] of notifyEntriesOf(statusStore === undefined ? undefined : statusStore.getSnapshot())) {
+          const interaction = status?.pendingInteraction;
+          if (interaction) notifyInteractionOnce(sessionId, interaction);
+        }
+        for (const [sessionId, interaction] of notifyEntriesOf(pendingStore === undefined ? undefined : pendingStore.getSnapshot())) {
+          if (interaction) notifyInteractionOnce(sessionId, interaction);
+        }
+      };
+
+      const checkRunning = () => {
+        if (listStore === undefined) return;
+        const rows = listStore.getSnapshot()?.byId ?? {};
+        for (const [id, row] of Object.entries(rows)) {
+          const running = row?.running === true;
+          const was = prevRunning.get(id) ?? false;
+          if (was && !running && (notifyConfig.includeSubagents || row?.origin !== 'subagent')) {
+            const title = notifyTruncate(notifyRenderTemplate(notifyConfig.titleTemplate, { title: titleOf(id) }), 80);
+            const body = notifyTruncate(notifyRenderTemplate(notifyConfig.clientMessageTemplate, { title: titleOf(id) }), notifyConfig.maxMessageLength);
+            notify(title, body, id);
+          }
+          prevRunning.set(id, running);
+        }
+      };
+
+      const checkAll = () => {
+        try {
+          checkInterventions();
+          checkRunning();
+        } catch (error) {
+          console.warn('[dsh-desktop-shell][client] 通知检查失败', error);
+        }
+      };
+
+      const disposers = [];
+      const remember = (unsubscribe) => {
+        if (typeof unsubscribe === 'function') disposers.push(unsubscribe);
+      };
+
+      try {
+        ctx.inject(['sessions'], (scope) => {
+          const store = notifySnapshotStore(scope?.sessions?.list);
+          if (store === undefined) return;
+          listStore = store;
+          try {
+            for (const [id, row] of Object.entries(store.getSnapshot()?.byId ?? {})) {
+              prevRunning.set(id, row?.running === true);
+            }
+            remember(store.subscribe(checkAll));
+          } catch (error) {
+            console.warn('[dsh-desktop-shell][client] 会话完成通知订阅失败，已跳过', error);
+            return;
+          }
+          checkAll();
+        });
+      } catch (error) {
+        console.warn('[dsh-desktop-shell][client] 注入 sessions 失败，跳过会话完成通知', error);
+      }
+
+      try {
+        ctx.inject(['uiSession', 'uiSession.sessionStatus'], (scope) => {
+          statusStore = notifySnapshotStore(scope?.uiSession?.sessionStatus);
+          pendingStore = notifySnapshotStore(scope?.uiSession?.pendingInteractions);
+          if (statusStore === undefined && pendingStore === undefined) return;
+          try {
+            remember(statusStore === undefined ? undefined : statusStore.subscribe(checkAll));
+            remember(pendingStore === undefined ? undefined : pendingStore.subscribe(checkAll));
+          } catch (error) {
+            console.warn('[dsh-desktop-shell][client] 人工干预通知订阅失败，已跳过', error);
+            return;
+          }
+          checkAll();
+        });
+      } catch (error) {
+        console.warn('[dsh-desktop-shell][client] 注入 uiSession 失败，跳过人工干预通知', error);
+      }
+
+      if (typeof ctx.effect === 'function') {
+        try {
+          ctx.effect(() => () => {
+            for (const dispose of disposers.splice(0)) {
+              try { dispose(); } catch { /* 卸载期异常忽略 */ }
+            }
+          }, 'dsh-desktop-shell: notification watchers');
+        } catch {
+          // 作用域清理不可用不影响通知本身。
+        }
+      }
+    }
+
     let cachedToken;
 
     async function bootstrapToken() {
@@ -2436,9 +2648,10 @@ window.__ModuleLoader__.load({
         // 以前是「await 设置成功后才注册」，而那个 await 是一次网络往返：请求挂住时面板永远
         // 不出现（表现为右侧栏白屏，而且没有任何日志）。注册本身很便宜，撤销也是一次 disposer 调用，
         // 所以门控不能压在启动路径上。
-        // 会话运行状态：遮罩按 agent 回合显示/撤下的数据源。拿不到就退回兜底，绝不影响其余功能。
+        // 会话运行状态：遮罩按 agent 回合显示/撤下的数据源。DSH 0.3 把会话状态拆成
+        // `uiSession.sessionStatus` 独立服务，必须显式 inject；拿不到就退回兜底，绝不影响其余功能。
         try {
-          ctx.inject(['uiSession'], (scope) => {
+          ctx.inject(['uiSession', 'uiSession.sessionStatus'], (scope) => {
             const observable = scope === undefined || scope === null ? undefined : scope.uiSession?.sessionStatus;
             if (observable === undefined || observable === null || typeof observable.getSnapshot !== 'function') {
               console.warn('[dsh-desktop-shell][client] uiSession 没有会话状态：遮罩退回「调用结束后短暂保留」');
@@ -2449,6 +2662,11 @@ window.__ModuleLoader__.load({
           });
         } catch (error) {
           console.warn('[dsh-desktop-shell][client] 注入 uiSession 失败，遮罩退回兜底', error);
+        }
+        try {
+          registerNotifications(ctx);
+        } catch (error) {
+          console.warn('[dsh-desktop-shell][client] 内嵌通知注册失败，已跳过', error);
         }
         const disposeBrowser = registerSidebarBrowser(ctx, t);
         // agent 要求「让用户看到这个页面」但面板不在屏幕上时，壳会请这里把浏览器 tab 打开。

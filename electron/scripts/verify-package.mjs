@@ -98,44 +98,6 @@ for (const [name, pagePath, bridge] of [
   if (!html.includes(bridge)) fail(`${name}页面没有引用 ${bridge} 桥`)
 }
 
-// The bundled plugins are separate packages the shell links into the profile, so they live in
-// `resources/plugins` — not the archive. Losing them silently would mean the panels the user has
-// always had simply stop existing after an update.
-const pluginsRoot = join(resources, 'plugins')
-const pluginsManifestPath = join(pluginsRoot, 'plugins.json')
-if (!existsSync(pluginsManifestPath)) fail('resources/plugins 缺失（先运行 scripts/prepare-plugins.mjs）')
-const pluginsManifest = JSON.parse(readFileSync(pluginsManifestPath, 'utf8'))
-if (!Array.isArray(pluginsManifest.packages) || pluginsManifest.packages.length === 0) {
-  fail('resources/plugins/plugins.json 没有 packages 清单')
-}
-// The task board is a profile plugin installed from its own repository; shipping it here would
-// shadow the user's editable checkout and freeze it to the app version.
-if (pluginsManifest.packages.includes('dsh-super-kanban')) {
-  fail('dsh-super-kanban 已改为 profile 插件，不能再打包进 resources/plugins')
-}
-// Same rule for the four panels: they live in the user's profile as `link:` dependencies so the
-// user can edit and upgrade them independently of the shell's release cadence.
-for (const retired of ['dsh-git-panel', 'dsh-run-env-manager', 'dsh-workspace-category-manager', 'dsh-sidebar-width']) {
-  if (pluginsManifest.packages.includes(retired)) {
-    fail(`${retired} 已改为 profile 插件，不能再打包进 resources/plugins`)
-  }
-}
-for (const plugin of pluginsManifest.packages) {
-  const pluginRoot = join(pluginsRoot, plugin)
-  const manifestPath = join(pluginRoot, 'package.json')
-  if (!existsSync(manifestPath)) fail(`随壳插件 ${String(plugin)} 缺少 package.json`)
-  // Read the entry point and the dependency list from the package instead of hardcoding
-  // `index.js` + schemastery: a plain-ESM plugin may use `index.mjs` and declare no dependencies,
-  // so a fixed list would fail a complete package.
-  const pluginManifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  const entry = typeof pluginManifest.main === 'string' && pluginManifest.main !== '' ? pluginManifest.main : './index.js'
-  if (!existsSync(resolve(pluginRoot, entry))) fail(`随壳插件 ${String(plugin)} 缺少入口 ${entry}`)
-  for (const dependency of Object.keys(pluginManifest.dependencies ?? {})) {
-    const linkTarget = join(pluginRoot, 'node_modules', dependency, 'package.json')
-    if (!existsSync(linkTarget)) fail(`随壳插件 ${String(plugin)} 缺少运行时依赖 ${dependency}`)
-  }
-}
-
 // `dist/main.js` is checked through the IPC channel names rather than the menu label: esbuild emits
 // ASCII by default, so the Chinese label is written as `\uXXXX` escapes and a literal match would
 // fail on a perfectly good build.
@@ -377,12 +339,13 @@ function freePort() {
  * the same spelling, so nothing mounted. Every check above this one passed — the installer had the
  * plugin files, the runtime was intact — and the user still lost the features. This gate boots the
  * packaged shell on a throwaway home (the first-install path) that already contains one MCP row in
- * the old broken spelling, then asks the same packaged dsh to compose the result:
+ * the old broken spelling plus legacy `dsh-win-notify` dependency/bundle/row entries, then asks the
+ * same packaged dsh to compose the result:
  *
- *  - the shell must link the shipped package into the profile and register it in
- *    `dsh.profile.bundles` (what actually mounts it);
+ *  - the shell must remove the retired win-notify dependency, bundle and row (notifications are now
+ *    embedded in the overlay plugin, so the package is no longer shipped);
  *  - the old MCP row must be repaired into an `insert` container and compose without warnings;
- *  - the user's plugin config override (`notifyKinds`) must still apply to the mounted row.
+ *  - the user's MCP config must still reach the mounted row.
  *
  * A profile is the one place a packaged build can still lose this silently, so it is checked on the
  * artifact that is about to be signed, not in a unit test.
@@ -397,10 +360,16 @@ async function verifyProfileComposition() {
     writeFileSync(join(profileDir, 'package.json'), `${JSON.stringify({
       name: 'dsh-profile-dsh-desktop',
       private: true,
-      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'], patchReload: 'live' } },
+      dependencies: { 'dsh-win-notify': '0.2.1' },
+      dsh: {
+        profile: {
+          bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-win-notify'],
+          patchReload: 'live',
+        },
+      },
     }, null, 2)}\n`, 'utf8')
-    // The two shapes 0.4.5 left behind: a top-level MCP row (never mounts) and a plugin config
-    // override that only works once the package is registered as a bundle.
+    // The legacy shapes left behind by 0.4.5 and the old bundled notification plugin: a top-level MCP
+    // row (never mounts), plus a dsh-win-notify row that provisioning must retire at startup.
     writeFileSync(join(profileDir, 'cordis.patch.yml'), [
       '# 用户自己的补丁：组合校验',
       '- id: mcp-composition_check',
@@ -440,37 +409,35 @@ async function verifyProfileComposition() {
     const smoke = JSON.parse(readFileSync(resultPath, 'utf8'))
     if (smoke.ok !== true) throw new Error(`打包壳冒烟失败（${String(smoke.stage ?? 'unknown')}：${String(smoke.message ?? '')}）`)
     const shellLog = readFileSync(join(userData, 'shell.log'), 'utf8')
-    if (!shellLog.includes(`已把 ${pluginsManifest.packages.length} 个插件登记进 profile 的 bundle 列表`)) {
-      throw new Error('随壳插件没有登记进 profile 的 dsh.profile.bundles（shell.log 里没有登记日志）')
+    if (!shellLog.includes('已从 profile 移除退役插件（依赖 1、bundle 1）')) {
+      throw new Error('旧 profile 的 dsh-win-notify 依赖/bundle 没有被清理（shell.log 里没有清理日志）')
     }
-    // Mounting is not enough: the packaged copy has to be importable by its own entry point. A
-    // plugin missing a directory it imports (`src/host/*` was dropped from the copy) mounts, warns
-    // `entries did not activate`, and its panels stay absent with the same user-visible result.
-    //
-    // The warning is generic and 0.2.2 also emits it for an upstream client module that is merely
-    // waiting for a service (`dsh-client-ui-account-notifications: pending (waiting for service:
-    // accountUi)`). Only treat a warning as ours when its block names one of the shipped plugins
-    // (or any import failure); otherwise a healthy upstream wait would fail every package build.
+    if (!shellLog.includes('已移除 1 条旧插件行')) {
+      throw new Error('旧 profile 的 win-notify 补丁行没有被清理（shell.log 里没有清行日志）')
+    }
+    // The overlay plugin must stay importable: any failed import or a `did not activate` block
+    // naming dsh-desktop-shell fails the build. Upstream modules merely waiting for a service are
+    // ignored (0.2.2 emits that warning for a healthy `ui-account-notifications`).
     const activationFailures = []
     const logLines = shellLog.split(/\r?\n/u)
     for (let index = 0; index < logLines.length; index += 1) {
       const line = logLines[index]
       if (!line.includes('did not activate') && !line.includes('failed to import')) continue
       const block = logLines.slice(index, index + 4).join('\n')
-      const ours = [...pluginsManifest.packages, 'dsh-desktop-shell'].some(name => block.includes(name))
+      const ours = block.includes('dsh-desktop-shell')
       if (block.includes('failed to import') || ours) activationFailures.push(block)
     }
     if (activationFailures.length > 0) {
-      throw new Error(`随壳插件在打包 dsh 里没有激活：${activationFailures.slice(0, 3).join('；')}`)
+      throw new Error(`桌面壳 overlay 在打包 dsh 里没有激活：${activationFailures.slice(0, 3).join('；')}`)
     }
 
     const manifest = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8'))
     const bundles = manifest.dsh?.profile?.bundles ?? []
-    for (const plugin of pluginsManifest.packages) {
-      if (!bundles.includes(plugin)) throw new Error(`profile 的 bundle 列表缺少 ${String(plugin)}`)
-      if (!existsSync(join(profileDir, 'node_modules', plugin, 'package.json'))) {
-        throw new Error(`随壳插件没有链接进 profile：${String(plugin)}`)
-      }
+    if (manifest.dependencies?.['dsh-win-notify'] !== undefined) {
+      throw new Error('profile 的 dependencies 仍残留 dsh-win-notify')
+    }
+    if (bundles.includes('dsh-win-notify')) {
+      throw new Error('profile 的 bundle 列表仍残留 dsh-win-notify')
     }
 
     const dshEntry = join(resources, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
@@ -487,12 +454,15 @@ async function verifyProfileComposition() {
     const warnings = String(dump.stderr)
     const notFound = warnings.split(/\r?\n/u).filter(line => line.includes('not found'))
     if (notFound.length > 0) throw new Error(`profile 仍有未挂载的 patch 行：${notFound.slice(0, 3).join('；')}`)
-    for (const id of ['win-notify', 'mcp-composition_check']) {
-      if (!new RegExp(`id: ${id}\\b`, 'u').test(composed)) throw new Error(`组合结果里没有挂载的 ${id} 行`)
-    }
+    if (!/id: mcp-composition_check\b/u.test(composed)) throw new Error('组合结果里没有挂载的 mcp-composition_check 行')
     if (!/name: '?@deepseek-ai\/dsh-mcp-client'?/u.test(composed)) throw new Error('组合结果里没有 MCP 客户端行')
-    if (!/notifyKinds:\s*\n\s*- completed/u.test(composed)) throw new Error('用户补丁里的插件配置没有作用到挂载行（notifyKinds: [completed]）')
-    process.stdout.write(`==> 组合校验：${pluginsManifest.packages.length} 个随壳插件与 MCP 行在打包 dsh 里真实挂载，用户配置生效\n`)
+    if (/id: win-notify\b/u.test(composed) || /name: '?dsh-win-notify'?/u.test(composed)) {
+      throw new Error('组合结果里仍有已退役的 win-notify 行')
+    }
+    for (const needle of ['serverName: composition_check', 'transport: streamable-http', 'url: http://127.0.0.1:9/mcp']) {
+      if (!composed.includes(needle)) throw new Error(`用户补丁里的 MCP 配置没有作用到挂载行（缺少 ${needle}）`)
+    }
+    process.stdout.write('==> 组合校验：旧 win-notify 行已清理，MCP 行在打包 dsh 里真实挂载，用户配置生效\n')
   } finally {
     rmSync(tempRoot, { recursive: true, force: true })
   }

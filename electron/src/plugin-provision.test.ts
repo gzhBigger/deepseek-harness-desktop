@@ -35,6 +35,11 @@ const PATCH = `# 用户补丁
   name: dsh-mcp-skill-manager
   disabled: false
 
+- id: win-notify
+  name: dsh-win-notify
+  config:
+    notifyKinds: [completed]
+
 - id: git-panel
   name: dsh-git-panel
   disabled: false
@@ -57,8 +62,8 @@ function fixture(name: string): { home: string; profileDir: string; pluginsRoot:
   writeFileSync(join(profileDir, 'cordis.patch.yml'), PATCH, 'utf8')
   writeFileSync(join(profileDir, 'package.json'), `${JSON.stringify({
     name: 'dsh-profile-dsh-desktop',
-    dependencies: { '@changfenhuang/dsh-genui': '0.13.0', 'dsh-plugin-kit': 'link:D:/x/dsh-plugin-kit' },
-    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-plugin-kit', '@deepseek-ai/dsh-web-app'], patchReload: 'live' } },
+    dependencies: { '@changfenhuang/dsh-genui': '0.13.0', 'dsh-plugin-kit': 'link:D:/x/dsh-plugin-kit', 'dsh-win-notify': '0.2.1' },
+    dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-win-notify', 'dsh-plugin-kit', '@deepseek-ai/dsh-web-app'], patchReload: 'live' } },
   }, null, 2)}\n`, 'utf8')
   for (const plugin of PLUGINS) makePlugin(join(pluginsRoot, plugin), plugin)
   return { home, profileDir, pluginsRoot }
@@ -87,6 +92,7 @@ test('shipped plugins are linked and registered as profile bundles, and only onc
   assert.deepEqual(bundles.slice(0, 2), ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'], '原有顺序必须保留')
   assert.equal(bundles.includes('dsh-plugin-kit'), false, '退役的聚合包不能留在 bundle 列表里')
   assert.equal('dsh-plugin-kit' in (manifest.dependencies ?? {}), false, '退役的聚合包依赖也要移除')
+  assert.equal('dsh-win-notify' in (manifest.dependencies ?? {}), false, '已内嵌的通知插件依赖也要移除')
   for (const plugin of first.linked) {
     const link = join(profileDir, 'node_modules', plugin)
     assert.equal(lstatSync(link).isSymbolicLink(), true, `${plugin} 必须是链接`)
@@ -192,14 +198,15 @@ test('a stale junction is re-pointed at the shipped copy, and the old target is 
   assert.equal(readFileSync(join(oldTarget, 'index.js'), 'utf8'), '// old shipped copy\n')
 })
 
-test('dsh-plugin-kit is removed from dependencies and bundles, with a backup', () => {
+test('retired packages (dsh-plugin-kit and dsh-win-notify) are removed from dependencies and bundles, with a backup', () => {
   const { profileDir } = fixture('manifest')
   const before = readFileSync(join(profileDir, 'package.json'), 'utf8')
   const result = pruneProfileManifest(profileDir)
-  assert.equal(result.dependencies, 1)
-  assert.equal(result.bundles, 1)
+  assert.equal(result.dependencies, 2)
+  assert.equal(result.bundles, 2)
   const document = JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8')) as { dependencies: Record<string, unknown>; dsh: { profile: { bundles: string[] } } }
   assert.equal('dsh-plugin-kit' in document.dependencies, false)
+  assert.equal('dsh-win-notify' in document.dependencies, false)
   assert.deepEqual(document.dsh.profile.bundles, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
   // Everything else survives.
   assert.equal(document.dependencies['@changfenhuang/dsh-genui'], '0.13.0')
@@ -216,12 +223,38 @@ test('retired plugin rows are removed, the user\'s other rows survive', () => {
   const { home, profileDir, pluginsRoot } = fixture('rows')
   const patch = createDshConfigStore({ home })
   const result = provisionBundledPlugins({ pluginsRoot, profileDir, patch })
-  assert.equal(result.removedRows, 2, 'ONE-WAY 与 MCP-Skills 的旧行必须移除')
+  assert.equal(result.removedRows, 3, 'ONE-WAY、MCP-Skills 与旧通知插件的行必须移除')
   assert.deepEqual([...result.addedBundles].sort(), [...PLUGINS].sort())
   const text = readFileSync(join(profileDir, 'cordis.patch.yml'), 'utf8')
-  assert.doesNotMatch(text, /oneway-usage-monitor|mcp-skill-manager/u)
+  assert.doesNotMatch(text, /oneway-usage-monitor|mcp-skill-manager|win-notify/u)
   assert.match(text, /id: git-panel/u)
   assert.match(text, /# 用户补丁/u)
+})
+
+test('with no shipped plugins, provisioning still retires legacy entries and rows', () => {
+  const { home, profileDir } = fixture('no-shipped')
+  const patch = createDshConfigStore({ home })
+  const result = provisionBundledPlugins({ pluginsRoot: join(root, 'missing-plugins-root'), profileDir, patch })
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.linked, [])
+  assert.deepEqual(result.addedBundles, [])
+  assert.equal(result.removedBundles, 2)
+  assert.equal(result.removedRows, 3)
+  const manifest = profileManifest(profileDir)
+  assert.equal('dsh-plugin-kit' in (manifest.dependencies ?? {}), false)
+  assert.equal('dsh-win-notify' in (manifest.dependencies ?? {}), false)
+  assert.deepEqual(manifest.dsh?.profile?.bundles, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
+  const text = readFileSync(join(profileDir, 'cordis.patch.yml'), 'utf8')
+  assert.doesNotMatch(text, /oneway-usage-monitor|mcp-skill-manager|win-notify/u)
+  assert.match(text, /id: git-panel/u)
+  // Idempotent and quiet once clean: no new backup, no log lines.
+  const backups = shellBackups(profileDir, 'package.json').length
+  const secondLines: string[] = []
+  const second = provisionBundledPlugins({ pluginsRoot: join(root, 'missing-plugins-root'), profileDir, patch, log: (line) => secondLines.push(line) })
+  assert.equal(second.removedBundles, 0)
+  assert.equal(second.removedRows, 0)
+  assert.equal(shellBackups(profileDir, 'package.json').length, backups)
+  assert.deepEqual(secondLines, [])
 })
 
 test('shipped packages without an entry point are skipped instead of breaking the next start', () => {
