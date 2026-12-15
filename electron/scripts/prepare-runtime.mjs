@@ -221,8 +221,11 @@ const PRUNE_FILE = [
   /^(\.git|\.hg|\.svn|CVS|RCS|SCCS|__pycache__|\.DS_Store|thumbs\.db|\.gitignore|\.gitkeep|\.gitattributes|\.npmignore|\.idea|\.vs|\.flowconfig|\.jshintrc|\.eslintrc|\.circleci|\.yarn-integrity|\.yarn-metadata\.json|yarn-error\.log|yarn\.lock|package-lock\.json|npm-debug\.log|pnpm-lock\.yaml|bun\.lock|bun\.lockb|appveyor\.yml|\.travis\.yml|circle\.yml|\.nyc_output|\.husky|\.github|electron-builder\.env)$/u,
   /\.(iml|hprof|orig|pyc|pyo|rbc|swp|csproj|sln|suo|xproj|cc|mk|a|o|obj|forge-meta)$/u,
 ]
-/** Extensions that are executed, dlopen'd, or read by a shell: they cannot live in an ASAR. */
-const PHYSICAL_EXTENSIONS = ['.exe', '.dll', '.node', '.com', '.cmd', '.bat', '.ps1', '.sh', '.so', '.dylib']
+/** Extensions that are executed, dlopen'd, or read by a shell: they cannot live in an ASAR.
+ * `.config` covers .NET Framework `<app>.exe.config` sidecars (binding redirects), which the
+ * runtime loader reads from beside the executable — leaving `cua-windows`'s config in the ASAR made
+ * its helper fail at startup with a System.Memory assembly-manifest mismatch. */
+const PHYSICAL_EXTENSIONS = ['.exe', '.dll', '.node', '.com', '.cmd', '.bat', '.ps1', '.sh', '.so', '.dylib', '.config']
 /**
  * A binary with no extension (some projects ship one): sniff the magic bytes.
  *
@@ -531,7 +534,8 @@ for (const file of files) {
     // change what dsh can require, so it belongs in the integrity set.
     || file === 'node_modules/node-addon-require-builtin/index.js'
     || file === 'node_modules/node-addon-require-builtin/package.json'
-    || file.endsWith('.node') || file.endsWith('.dll') || file.endsWith('.exe')) {
+    || file.endsWith('.node') || file.endsWith('.dll') || file.endsWith('.exe')
+    || file.endsWith('.exe.config')) {
     critical[file] = sha256(join(output, file))
   }
 }
@@ -581,6 +585,12 @@ const physical = files.filter((file) => {
   if (name.includes('.')) return false
   return looksExecutable(join(output, file))
 })
+
+// .NET Framework sidecar configs are looked up beside the unpacked executable. Keep this check
+// loud so a future extension-list edit cannot silently move them back into the ASAR.
+const unpackedSidecars = files.filter(file => file.endsWith('.exe.config'))
+const missingSidecars = unpackedSidecars.filter(file => !physical.includes(file))
+if (missingSidecars.length > 0) fail(`可执行文件的 .config 必须物理落盘：${missingSidecars.join(', ')}`)
 
 const manifest = {
   schema: 1,
