@@ -17,6 +17,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { BROWSER_SKILL } from '../resources/dsh-desktop-shell/browser-skill.js'
+import { BROWSER_PREFERENCE_PROMPT } from '../resources/dsh-desktop-shell/index.js'
 
 /** `SKILL_NAME` in `@deepseek-ai/dsh-skill`. */
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
@@ -54,4 +55,18 @@ test('the skill teaches the workflow the tools actually implement', () => {
   assert.match(content, /索引/u, 'the skill must push index-based clicking')
   assert.match(content, /验证/u, 'the skill must ask for verification after acting')
   assert.match(content, /确认/u, 'side-effectful actions must be confirmed with the user first')
+})
+
+test('the built-in browser skill and desktop session guidance put dedicated browser tools ahead of computer use', () => {
+  const skillSurface = `${BROWSER_SKILL.description} ${BROWSER_SKILL.whenToUse ?? ''} ${BROWSER_SKILL.content}`
+  // The browser skill itself must steer web work away from computer use / cua.
+  assert.match(skillSurface, /computer use \/ cua/iu)
+  assert.match(skillSurface, /优先/iu)
+  assert.match(skillSurface, /bsk/iu)
+  // The session-level prompt must name the built-in sidebar browser, bsk/browser-skill, and the CUA tools it defers.
+  assert.match(BROWSER_PREFERENCE_PROMPT, /sidebar-browser/u)
+  assert.match(BROWSER_PREFERENCE_PROMPT, /browser-skill/u)
+  assert.match(BROWSER_PREFERENCE_PROMPT, /bsk/u)
+  assert.match(BROWSER_PREFERENCE_PROMPT, /cua_run_code/u)
+  assert.match(BROWSER_PREFERENCE_PROMPT, /Do not use computer use/u)
 })

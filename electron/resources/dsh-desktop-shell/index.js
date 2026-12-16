@@ -282,6 +282,15 @@ const TOOLS_FILENAME = 'browser-tools.json';
 
 import { BROWSER_SKILL } from './browser-skill.js';
 
+/** 会话级指引：网页任务优先用专用浏览器工具/技能，不要用 computer use。 */
+export const BROWSER_PREFERENCE_PROMPT = [
+  '## Web pages: dedicated browser tools and browser skills before computer use',
+  '',
+  'This desktop session provides its own browser tools and the built-in `sidebar-browser` skill, and may also have a user-installed browser skill such as `browser-skill` (`bsk`). For any web-page task—opening a URL, checking a local development or preview page, reading or testing layout and interactions, or taking page screenshots—use the dedicated browser tools or browser skill first. Choose the built-in sidebar browser by default; when the user asks for bsk or another browser skill, or the built-in browser cannot complete the step, use that dedicated browser skill instead.',
+  '',
+  'Do not use computer use (`cua` / `cua_run_code`) to open, view, screenshot, inspect, test, click, or type in web pages while a dedicated browser tool or browser skill can do the job. Reserve computer use for native desktop applications and windows that have no dedicated tool, or as a last resort for a browser-only native dialog or chrome step that no dedicated browser tool or skill can handle.',
+].join('\n');
+
 /** 把目录里的一条定义变成 DSH 原生工具（薄代理：执行仍在桌面壳里）。 */
 function buildNativeTool(definition, endpoint, token, rememberSession) {
   return {
@@ -391,6 +400,22 @@ export function apply(ctx, config) {
     } catch (error) {
       // 技能服务在旧/新版本里换了形状：记一条日志跳过，面板与工具不受影响。
       console.log(`[dsh-desktop-shell] 注册内置技能失败（忽略）：${error?.message ?? String(error)}`);
+    }
+  });
+
+  // ── 会话级指引：网页任务优先用专用浏览器工具/技能，而不是 computer use ──────────
+  ctx.inject(['systemPrompt'], (promptCtx) => {
+    try {
+      promptCtx.systemPrompt.section({
+        name: 'desktop-shell:browser-before-computer-use',
+        // 排在 DSH 的 computer-use 指引（order 3000）之后、MCP 指引之前，确保优先级规则被模型读到。
+        order: 3090,
+        text: BROWSER_PREFERENCE_PROMPT,
+      });
+      console.log('[dsh-desktop-shell] 已注册网页任务优先使用浏览器工具的会话指引');
+    } catch (error) {
+      // systemPrompt 在旧版 DSH 上不可用或形状不同：只记日志，不影响技能与浏览器工具。
+      console.log(`[dsh-desktop-shell] 注册浏览器优先指引失败（忽略）：${error?.message ?? String(error)}`);
     }
   });
 
