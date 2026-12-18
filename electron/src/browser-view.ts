@@ -486,6 +486,11 @@ export class BrowserViewManager {
         sandbox: true,
         webSecurity: true,
         spellcheck: false,
+        // A navigation (the agent's navigate, a site redirect, a reload) must not pull the OS
+        // keyboard focus out of the DSH page: Electron focuses a WebContents when its navigation
+        // commits unless this is off, which is what took the caret out of the composer mid-typing
+        // whenever the agent navigated the sidebar browser (electron/electron#42578).
+        focusOnNavigation: false,
       },
     })
     view.setBackgroundColor('#ffffff')
@@ -1169,16 +1174,18 @@ export class BrowserViewManager {
 
   private async ensureVeil(label: string): Promise<WebContentsView | undefined> {
     if (this.veil !== undefined) {
-      // A new label for an existing veil: rewrite its document (a data URL reload is instant).
-      try {
-        await this.veil.webContents.loadURL(overlayUrl(label))
-      } catch { /* keep the previous document rather than losing the veil entirely */ }
+      // A new label for an existing veil: rewrite the text in place, never reload. Reloading the
+      // veil document flashes the whole layer and (before focusOnNavigation:false) committed a
+      // navigation that grabbed keyboard focus — the "every flash loses focus" report.
+      await this.setVeilLabel(label)
       return this.veil
     }
     if (this.veilReady !== undefined) {
       const ready = await this.veilReady
       if (ready !== undefined && !ready.webContents.isDestroyed()) {
-        try { await ready.webContents.loadURL(overlayUrl(label)) } catch { /* ignore */ }
+        try {
+          await ready.webContents.executeJavaScript(`window.__dshVeilLabel && window.__dshVeilLabel(${JSON.stringify(label)})`, true)
+        } catch { /* the veil page may still be loading; the first label is already in the document */ }
       }
       return ready
     }
@@ -1196,6 +1203,8 @@ export class BrowserViewManager {
             // Never let the veil's page navigate anywhere or spawn windows.
             webviewTag: false,
             spellcheck: false,
+            // Showing the veil must never move focus: it is decoration over the page.
+            focusOnNavigation: false,
           },
         })
         view.setBackgroundColor('#00000000')

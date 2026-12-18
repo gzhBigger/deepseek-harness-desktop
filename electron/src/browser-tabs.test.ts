@@ -480,3 +480,17 @@ test('activating a browser tab never takes native focus', () => {
   assert.ok(activate !== null, '浏览器视图的 focus() 不见了')
   assert.doesNotMatch(activate[0], /contents\.focus\(\)/u, '激活 tab 不得抢系统焦点')
 })
+
+test('navigating the sidebar browser never takes keyboard focus and the veil never reloads', () => {
+  // Electron focuses a WebContents when its navigation commits (electron/electron#42578): every
+  // agent navigate, page reload and veil (re)load pulled the caret out of the composer mid-typing.
+  // The veil used to be re-loaded on every show, which both flashed the layer and grabbed focus.
+  const source = readFileSync(new URL('./browser-view.ts', import.meta.url), 'utf8')
+  assert.equal((source.match(/new WebContentsView\(\{/gu) ?? []).length, 2, '浏览器视图与遮罩的创建点变了')
+  assert.equal((source.match(/focusOnNavigation: false/gu) ?? []).length, 2, '两个视图都必须关闭导航聚焦')
+  const ensureVeil = /private async ensureVeil\(label: string\)[\s\S]*?\n {2}\}/u.exec(source)
+  assert.ok(ensureVeil !== null, 'ensureVeil 不见了')
+  const reuse = /if \(this\.veil !== undefined\) \{[\s\S]*?\n {4}\}/u.exec(ensureVeil[0])
+  assert.ok(reuse !== null, '已有遮罩的分支不见了')
+  assert.doesNotMatch(reuse[0], /loadURL\(/u, '已有遮罩换文案不得重载文档（会闪烁并抢焦点）')
+})

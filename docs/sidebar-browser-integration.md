@@ -928,6 +928,31 @@ private veilShouldBeUp(): boolean {
 测试：253 项、246 通过（7 个既有 blake2b）。新增用例：回合信号按会话路由且不造视图、
 遮罩文案原地更新（不重载）、linger 常量合理。
 
+### 4.11.8 M23：导航提交不得抢键盘焦点（`focusOnNavigation: false`）+ 遮罩不再重载
+
+用户复验（0.4.55）：agent 用侧边浏览器时**仍然**抢焦点，页面一闪焦点就丢。这次的根因不在 DSH 的
+DOM 焦点（`withSidebarInert` 仍然有效，管的是 `openWithPaneFocus` 那一支），而在 Electron 的原生
+`WebContentsView`：
+
+- **导航提交会把系统键盘焦点聚到那个 WebContents**（Electron 默认行为，
+  `webPreferences.focusOnNavigation` 默认 `true`；见 electron/electron#42578 与 #42339 维护者确认：
+  「focus grab 发生在 added view 的 navigation commits 时，`focusOnNavigation: false` 可退出」）。
+  agent 每次 `navigate` / 站点重定向 / reload 都让浏览器视图拿走焦点，DSH 输入框的焦点立刻丢失。
+- **遮罩在隐藏后再次显示时仍然在重载文档**：`ensureVeil` 对已存在的 veil 调用
+  `loadURL(overlayUrl(label))`（M22 只修了 `showVeil` 的「已显示」分支），重载既让整页明暗闪一下，
+  又触发一次 navigation commit 抢焦点——「每闪一次焦点就失去」。
+
+两处修法（`electron/src/browser-view.ts`）：
+
+1. 浏览器视图与遮罩视图的 `webPreferences` 都加 `focusOnNavigation: false`。浏览器视图的键盘输入本来
+   就走 CDP（`browser-input.ts`），`focus()` 也故意不调 `contents.focus()`，不需要原生焦点。
+2. `ensureVeil` 对已存在的 veil（含并发创建后 `veilReady` 完成时）只 `executeJavaScript` 原地改文案，
+   不再 `loadURL`。
+
+回归用例：`browser-tabs.test.ts` 的「navigating the sidebar browser never takes keyboard focus and the
+veil never reloads」断言两处 `new WebContentsView` 都带 `focusOnNavigation: false`、已有遮罩分支不含
+`loadURL`。
+
 ### 4.11.6 M21：组件身份 = **侧边栏 tab occurrence**；遮罩是组件的内部状态
 
 用户重新表述了架构（原话要点）：
