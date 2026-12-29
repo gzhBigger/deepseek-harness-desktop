@@ -22,7 +22,18 @@ import {
   type McpImportResult,
 } from './mcp-import.ts'
 import { probeMcpServer, type McpProbeResult } from './mcp-probe.ts'
-import { downloadSkillFromGithub, latestSkillCommit, readSkillDetail, searchSkillMarket } from './skill-market.ts'
+import {
+  downloadSkillFromGithub,
+  downloadSkillFromOneSkills,
+  latestOneSkillsVersion,
+  latestSkillCommit,
+  readOneSkillsDetail,
+  readSkillDetail,
+  searchOneSkills,
+  searchSkillMarket,
+  type SkillInstallResult,
+} from './skill-market.ts'
+import { DEFAULT_ONE_SKILLS_URL, normalizeOneSkillsUrl, type SkillMarketProvider } from './skill-sources.ts'
 
 /** Where the Node executable offered to MCP stdio servers came from. */
 export type McpNodeSource = 'bundled' | 'environment' | 'missing'
@@ -66,6 +77,11 @@ export interface McpWindowOptions {
    * cache/dedupe rules can be exercised without spawning anything.
    */
   readonly probe?: (server: McpServer) => Promise<McpProbeResult>
+  /**
+   * Current One Skills base URL. Read on every market call so a settings change takes effect
+   * without restarting the shell. Blank means the source is disabled.
+   */
+  readonly oneSkillsUrl?: () => string
 }
 
 const MCP_PAGE = '/mcp/index.html'
@@ -86,6 +102,25 @@ const stringMap = (value: unknown): Record<string, string> | undefined => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function marketProviderOf(value: unknown): SkillMarketProvider {
+  return value === 'one-skills' ? 'one-skills' : 'skills.sh'
+}
+
+function skillSourceFromInstall(downloaded: SkillInstallResult, provider: SkillMarketProvider): SkillSource {
+  return {
+    provider,
+    id: downloaded.sourceId,
+    repository: downloaded.repository,
+    path: downloaded.path,
+    branch: downloaded.branch,
+    commit: downloaded.commit,
+    ...(downloaded.version === undefined ? {} : { version: downloaded.version }),
+    installedAt: new Date().toISOString(),
+    ...(downloaded.baseUrl === undefined ? {} : { baseUrl: downloaded.baseUrl }),
+    ...(downloaded.packageSha256 === undefined ? {} : { packageSha256: downloaded.packageSha256 }),
+  }
+}
 
 /** Best-effort name for a failed import item, so the failure list can say which one it was. */
 function importNameOf(input: unknown): string {
@@ -387,6 +422,10 @@ export class McpWindow {
       }
     }
     const store = this.options.store
+    const oneSkillsOrigin = (): string => {
+      const raw = this.options.oneSkillsUrl === undefined ? DEFAULT_ONE_SKILLS_URL : this.options.oneSkillsUrl()
+      return normalizeOneSkillsUrl(raw)
+    }
 
     ipcMain.handle(IPC.mcpList, (event) => {
       guard(event)
@@ -486,6 +525,8 @@ export class McpWindow {
         library: store.listLibrarySkills(),
         publications: store.listSkillPublications(),
         workspaces: store.listWorkspaces(),
+        // The market page disables the One Skills option (or picks it by default) from this.
+        oneSkillsUrl: oneSkillsOrigin(),
       }
     })
     ipcMain.handle(IPC.mcpRemoveLibrarySkill, (event, name: unknown) => {
@@ -539,17 +580,25 @@ export class McpWindow {
       if (typeof name !== 'string' || typeof target !== 'string') return { ok: false, reason: '发布记录无效。' }
       return store.unpublishSkill(name, target)
     })
-    ipcMain.handle(IPC.mcpSkillMarketSearch, async (event, query: unknown, limit: unknown) => {
+    ipcMain.handle(IPC.mcpSkillMarketSearch, async (event, query: unknown, limit: unknown, provider: unknown) => {
       guard(event)
-      return searchSkillMarket(typeof query === 'string' ? query : '', { limit: typeof limit === 'number' ? limit : 40 })
+      const options = { limit: typeof limit === 'number' ? limit : 40 }
+      const text = typeof query === 'string' ? query : ''
+      return marketProviderOf(provider) === 'one-skills'
+        ? searchOneSkills(text, oneSkillsOrigin(), options)
+        : searchSkillMarket(text, options)
     })
-    ipcMain.handle(IPC.mcpSkillMarketDetail, async (event, id: unknown) => {
+    ipcMain.handle(IPC.mcpSkillMarketDetail, async (event, id: unknown, provider: unknown) => {
       guard(event)
-      return readSkillDetail(typeof id === 'string' ? id : '')
+      const text = typeof id === 'string' ? id : ''
+      return marketProviderOf(provider) === 'one-skills'
+        ? readOneSkillsDetail(text, oneSkillsOrigin())
+        : readSkillDetail(text)
     })
-    ipcMain.handle(IPC.mcpSkillMarketInstall, async (event, id: unknown, target: unknown) => {
+    ipcMain.handle(IPC.mcpSkillMarketInstall, async (event, id: unknown, target: unknown, provider: unknown) => {
       guard(event)
       if (typeof id !== 'string') return { ok: false, reason: 'Skill 标识无效。' }
+      const sourceProvider = marketProviderOf(provider)
       const record = typeof target === 'object' && target !== null ? target as Record<string, unknown> : {}
       const kind = record['kind'] === 'project' ? 'project' : 'global'
       const root = record['root'] === 'agents' ? 'agents' : 'dsh'
@@ -563,10 +612,12 @@ export class McpWindow {
         const allowed = new Set(store.listWorkspaces().map((workspace) => resolve(workspace.path)))
         if (!allowed.has(projectRoot)) return { ok: false, reason: '项目目录不在工作区列表中，已拒绝。' }
       }
-      let downloaded: Awaited<ReturnType<typeof downloadSkillFromGithub>> | undefined
+      let downloaded: SkillInstallResult | undefined
       let importedNow = false
       try {
-        downloaded = await downloadSkillFromGithub(id)
+        downloaded = sourceProvider === 'one-skills'
+          ? await downloadSkillFromOneSkills(id, oneSkillsOrigin())
+          : await downloadSkillFromGithub(id)
         let skillName = downloaded.name
         const imported = store.importSkill(downloaded.directory, downloaded.name)
         if (imported.ok && imported.name !== undefined) {
@@ -578,15 +629,7 @@ export class McpWindow {
           if (existing === undefined) return { ok: false, reason: imported.reason ?? '导入本地库失败。' }
           skillName = existing.name
         }
-        const source: SkillSource = {
-          id: downloaded.sourceId,
-          repository: downloaded.repository,
-          path: downloaded.path,
-          branch: downloaded.branch,
-          commit: downloaded.commit,
-          ...(downloaded.version === undefined ? {} : { version: downloaded.version }),
-          installedAt: new Date().toISOString(),
-        }
+        const source = skillSourceFromInstall(downloaded, sourceProvider)
         store.setLibrarySource(skillName, source)
         const published = store.publishSkill(skillName, kind === 'project'
           ? { kind: 'project', projectRoot: projectRoot as string, root }
@@ -614,8 +657,11 @@ export class McpWindow {
       }[] = []
       for (const skill of store.listLibrarySkills()) {
         if (skill.source === undefined) continue
+        const provider = skill.source.provider === 'one-skills' ? 'one-skills' : 'skills.sh'
         try {
-          const latest = await latestSkillCommit(skill.source.repository, skill.source.path, skill.source.branch)
+          const latest = provider === 'one-skills'
+            ? (await latestOneSkillsVersion(skill.source.id, oneSkillsOrigin())).identity
+            : await latestSkillCommit(skill.source.repository, skill.source.path, skill.source.branch)
           items.push({
             name: skill.name,
             current: skill.source.commit,
@@ -635,21 +681,16 @@ export class McpWindow {
       const skill = store.listLibrarySkills().find((entry) => entry.name === name || basename(entry.path) === name)
       if (skill === undefined) return { ok: false, reason: '本地 Skill 库里找不到这个 Skill。' }
       if (skill.source === undefined) return { ok: false, reason: '这个 Skill 没有记录来源，无法检查更新；请从市场重新安装。' }
-      let downloaded: Awaited<ReturnType<typeof downloadSkillFromGithub>> | undefined
+      const provider = skill.source.provider === 'one-skills' ? 'one-skills' : 'skills.sh'
+      let downloaded: SkillInstallResult | undefined
       try {
-        downloaded = await downloadSkillFromGithub(skill.source.id)
+        downloaded = provider === 'one-skills'
+          ? await downloadSkillFromOneSkills(skill.source.id, oneSkillsOrigin())
+          : await downloadSkillFromGithub(skill.source.id)
         if (downloaded.commit !== '' && downloaded.commit === skill.source.commit) {
           return { ok: true, updated: false, version: skill.version ?? skill.source.version ?? '' }
         }
-        const source: SkillSource = {
-          id: downloaded.sourceId,
-          repository: downloaded.repository,
-          path: downloaded.path,
-          branch: downloaded.branch,
-          commit: downloaded.commit,
-          ...(downloaded.version === undefined ? {} : { version: downloaded.version }),
-          installedAt: new Date().toISOString(),
-        }
+        const source = skillSourceFromInstall(downloaded, provider)
         const replaced = store.replaceLibrarySkill(skill.name, downloaded.directory, source)
         if (!replaced.ok) return { ok: false, reason: replaced.reason ?? '替换本地 Skill 失败。' }
         return { ok: true, updated: true, version: downloaded.version ?? '', commit: downloaded.commit }
@@ -669,9 +710,20 @@ export class McpWindow {
         return { ok: false, reason: '链接无效。' }
       }
       const host = parsed.hostname.toLowerCase()
-      if (parsed.protocol !== 'https:' || (host !== 'skills.sh' && host !== 'www.skills.sh')) {
-        return { ok: false, reason: '只允许打开 skills.sh 链接。' }
+      const isSkillsSh = parsed.protocol === 'https:' && (host === 'skills.sh' || host === 'www.skills.sh')
+      let isOneSkills = false
+      const oneSkills = oneSkillsOrigin()
+      if (oneSkills !== '' && parsed.username === '' && parsed.password === '') {
+        try {
+          const baseUrl = new URL(oneSkills)
+          const basePath = baseUrl.pathname.replace(/\/+$/u, '')
+          isOneSkills = parsed.origin === baseUrl.origin
+            && (basePath === '' || parsed.pathname === basePath || parsed.pathname.startsWith(`${basePath}/`))
+        } catch {
+          // normalizeOneSkillsUrl guarantees a parseable URL; keep the link closed if not.
+        }
       }
+      if (!isSkillsSh && !isOneSkills) return { ok: false, reason: '只允许打开 skills.sh 或已配置的 One Skills 链接。' }
       await shell.openExternal(parsed.toString())
       return { ok: true }
     })

@@ -187,3 +187,32 @@ test('an unchanged phone-access form reports no change', () => {
   if (!merged.ok) return
   assert.deepEqual(merged.changed, [])
 })
+
+test('the One Skills URL is written as a nested section when it changes', () => {
+  const changed = mergeSettingsInput({}, { oneSkillsUrl: ' http://10.100.5.99:9000/ ' }, 41729)
+  assert.equal(changed.ok, true)
+  if (!changed.ok) return
+  assert.deepEqual(changed.document.skills, { oneSkillsUrl: 'http://10.100.5.99:9000' })
+  assert.equal(changed.changed.includes('skills.oneSkillsUrl'), true)
+
+  const cleared = mergeSettingsInput({ skills: { oneSkillsUrl: 'http://10.100.5.21:7788' } }, { oneSkillsUrl: '' }, 41729)
+  assert.equal(cleared.ok, true)
+  if (!cleared.ok) return
+  assert.deepEqual(cleared.document.skills, { oneSkillsUrl: '' })
+  assert.equal(cleared.changed.includes('skills.oneSkillsUrl'), true)
+})
+
+test('an invalid One Skills URL is rejected instead of saved', () => {
+  for (const value of ['ftp://host', 'http://user:pw@host', 'not a url']) {
+    const result = mergeSettingsInput({}, { oneSkillsUrl: value }, 41729)
+    assert.equal(result.ok, false, value)
+    assert.match(result.ok === false ? result.reason : '', /One Skills/u)
+  }
+})
+
+test('a document without a skills section does not gain one', () => {
+  const result = mergeSettingsInput({ revision: 3 }, { closeBehavior: 'exit' }, 41729)
+  assert.equal(result.ok, true)
+  if (!result.ok) return
+  assert.equal('skills' in result.document, false)
+})

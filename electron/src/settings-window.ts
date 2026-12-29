@@ -41,6 +41,8 @@ export interface SettingsSnapshot {
     readonly checkDesktopOnStart: boolean
     readonly checkDshOnStart: boolean
     readonly browserEnabled: boolean
+    /** One Skills base URL; blank disables the source. */
+    readonly oneSkillsUrl: string
     readonly pocketEnabled: boolean
     readonly pocketPort: number
     readonly pocketTunnelEnabled: boolean

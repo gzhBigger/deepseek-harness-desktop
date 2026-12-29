@@ -77,7 +77,9 @@ export type SkillKind = 'bundle' | 'file'
 
 /** Where a library skill came from, recorded only for market installs. */
 export interface SkillSource {
-  /** skills.sh identifier: owner/repo/skill. */
+  /** Which market the source came from; absent on skills.sh records written by older shells. */
+  readonly provider?: 'skills.sh' | 'one-skills'
+  /** skills.sh identifier (owner/repo/skill) or One Skills slug. */
   readonly id: string
   readonly repository: string
   readonly path: string
@@ -86,6 +88,10 @@ export interface SkillSource {
   readonly commit: string
   readonly version?: string
   readonly installedAt?: string
+  /** One Skills base URL the install came from. */
+  readonly baseUrl?: string
+  /** SHA-256 of the One Skills package, also stored in {@link commit} for update checks. */
+  readonly packageSha256?: string
 }
 
 export interface SkillEntry {
@@ -830,7 +836,13 @@ export function createDshConfigStore(options: DshConfigOptions): DshConfigStore 
         || typeof record['path'] !== 'string'
         || typeof record['branch'] !== 'string'
         || typeof record['commit'] !== 'string') return undefined
+      const provider = record['provider'] === 'one-skills'
+        ? 'one-skills' as const
+        : record['provider'] === 'skills.sh'
+          ? 'skills.sh' as const
+          : undefined
       return {
+        ...(provider === undefined ? {} : { provider }),
         id: record['id'],
         repository: record['repository'],
         path: record['path'],
@@ -838,6 +850,8 @@ export function createDshConfigStore(options: DshConfigOptions): DshConfigStore 
         commit: record['commit'],
         ...(typeof record['version'] === 'string' && record['version'] !== '' ? { version: record['version'] } : {}),
         ...(typeof record['installedAt'] === 'string' && record['installedAt'] !== '' ? { installedAt: record['installedAt'] } : {}),
+        ...(typeof record['baseUrl'] === 'string' && record['baseUrl'] !== '' ? { baseUrl: record['baseUrl'] } : {}),
+        ...(typeof record['packageSha256'] === 'string' && record['packageSha256'] !== '' ? { packageSha256: record['packageSha256'] } : {}),
       }
     } catch {
       return undefined

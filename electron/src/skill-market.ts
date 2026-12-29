@@ -6,11 +6,13 @@
  * renderer keeps `default-src 'none'`, and we can impose a timeout and response-size cap.
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { normalizeOneSkillsUrl, type SkillMarketProvider } from './skill-sources.ts'
+import { readZipEntries } from './zip-extract.ts'
 
 export const SKILL_MARKET_ORIGIN = 'https://www.skills.sh'
 const SEARCH_TIMEOUT_MS = 15_000
@@ -50,6 +52,7 @@ export interface SkillMarketOptions {
   readonly limit?: number
   readonly fetchTextImpl?: (url: string, timeoutMs: number) => Promise<string>
   readonly fetchJsonImpl?: (url: string, timeoutMs: number) => Promise<unknown>
+  readonly fetchBytesImpl?: (url: string, timeoutMs: number) => Promise<Buffer>
 }
 
 function decodeEntities(value: string): string {
@@ -179,6 +182,293 @@ export async function readSkillDetail(id: string, options: SkillMarketOptions = 
   return parseSkillDetail(html, clean)
 }
 
+/* ------------------------------------------------------------------ */
+/* One Skills catalogue                                               */
+/* ------------------------------------------------------------------ */
+
+const ONE_SKILLS_SLUG = /^[A-Za-z0-9_.-]+$/u
+const ONE_SKILLS_DOWNLOAD_TIMEOUT_MS = 30_000
+
+function cleanOneSkillsSlug(value: unknown): string | undefined {
+  const slug = String(value ?? '').trim()
+  if (!ONE_SKILLS_SLUG.test(slug) || slug === '.' || slug === '..') return undefined
+  return slug
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {}
+}
+
+function readStringField(record: Record<string, unknown>, key: string): string {
+  const value = record[key]
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function oneSkillsOriginOrThrow(origin: string): string {
+  const base = normalizeOneSkillsUrl(origin)
+  if (base === '') throw new Error('尚未配置 One Skills 地址。')
+  return base
+}
+
+function oneSkillsHeaders(accept: string): Record<string, string> {
+  return {
+    accept,
+    'user-agent': `dsh-desktop/${process.env['npm_package_version'] ?? 'dev'} (+one-skills)`,
+  }
+}
+
+async function fetchOneSkillsJson(url: string, timeoutMs: number): Promise<unknown> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => { controller.abort() }, timeoutMs)
+  try {
+    const response = await fetch(url, { redirect: 'follow', signal: controller.signal, headers: oneSkillsHeaders('application/json') })
+    if (!response.ok) throw new Error(`One Skills 返回 HTTP ${String(response.status)}。`)
+    const declared = Number(response.headers.get('content-length') ?? 0)
+    if (declared > MAX_JSON_BYTES) throw new Error('One Skills 响应过大。')
+    const text = await response.text()
+    if (Buffer.byteLength(text, 'utf8') > MAX_JSON_BYTES) throw new Error('One Skills 响应过大。')
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      throw new Error('One Skills 返回了非 JSON 数据。')
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchOneSkillsZip(url: string, timeoutMs: number): Promise<Buffer> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => { controller.abort() }, timeoutMs)
+  try {
+    const response = await fetch(url, { redirect: 'follow', signal: controller.signal, headers: oneSkillsHeaders('application/zip,*/*;q=0.8') })
+    if (!response.ok) throw new Error(`One Skills 返回 HTTP ${String(response.status)}。`)
+    const declared = Number(response.headers.get('content-length') ?? 0)
+    if (declared > MAX_INSTALL_BYTES) throw new Error('技能包过大，已拒绝。')
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (bytes.byteLength > MAX_INSTALL_BYTES) throw new Error('技能包过大，已拒绝。')
+    return bytes
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+interface OneSkillsVersion {
+  readonly seq: number
+  readonly versionLabel: string
+  readonly packageSha256: string
+  readonly packageBytes: number
+}
+
+function selectOneSkillsVersion(payload: Record<string, unknown>): OneSkillsVersion | undefined {
+  const skill = asRecord(payload['skill'])
+  const currentId = typeof skill['current_version_id'] === 'number' ? skill['current_version_id'] : undefined
+  const rawVersions = Array.isArray(payload['versions']) ? payload['versions'] : []
+  const versions: { id?: number; seq: number; versionLabel: string; packageSha256: string; packageBytes: number }[] = []
+  for (const item of rawVersions) {
+    const entry = asRecord(item)
+    if (Object.keys(entry).length === 0) continue
+    versions.push({
+      ...(typeof entry['id'] === 'number' ? { id: entry['id'] } : {}),
+      seq: Number(entry['seq']) || 0,
+      versionLabel: readStringField(entry, 'version_label') || readStringField(entry, 'display_label'),
+      packageSha256: readStringField(entry, 'package_sha256'),
+      packageBytes: Number(entry['package_bytes']) || 0,
+    })
+  }
+  let chosen = currentId === undefined ? undefined : versions.find((entry) => entry.id === currentId)
+  if (chosen === undefined) {
+    for (const entry of versions) {
+      if (chosen === undefined || entry.seq > chosen.seq || (entry.seq === chosen.seq && (entry.id ?? 0) > (chosen.id ?? 0))) chosen = entry
+    }
+  }
+  if (chosen === undefined) {
+    const current = asRecord(skill['current_version'])
+    if (Object.keys(current).length > 0) {
+      chosen = {
+        seq: Number(current['seq']) || 0,
+        versionLabel: readStringField(current, 'version_label') || readStringField(current, 'display_label'),
+        packageSha256: '',
+        packageBytes: 0,
+      }
+    }
+  }
+  if (chosen === undefined) return undefined
+  return { seq: chosen.seq, versionLabel: chosen.versionLabel, packageSha256: chosen.packageSha256, packageBytes: chosen.packageBytes }
+}
+
+function oneSkillsIdentity(version: OneSkillsVersion | undefined): string {
+  if (version === undefined) return ''
+  if (version.packageSha256 !== '') return version.packageSha256
+  if (version.versionLabel !== '') return version.versionLabel
+  return version.seq > 0 ? `seq-${String(version.seq)}` : ''
+}
+
+async function loadOneSkillsDetail(
+  slug: string,
+  origin: string,
+  options: SkillMarketOptions,
+): Promise<{ readonly skill: Record<string, unknown>; readonly version: OneSkillsVersion | undefined }> {
+  const payload = await (options.fetchJsonImpl ?? fetchOneSkillsJson)(
+    `${origin}/api/skills/${encodeURIComponent(slug)}`,
+    DETAIL_TIMEOUT_MS,
+  )
+  const record = asRecord(payload)
+  return { skill: asRecord(record['skill']), version: selectOneSkillsVersion(record) }
+}
+
+export async function searchOneSkills(
+  query: string,
+  origin: string,
+  options: SkillMarketOptions = {},
+): Promise<SkillMarketSearch> {
+  const base = oneSkillsOriginOrThrow(origin)
+  const q = String(query ?? '').trim()
+  if (q.length < 2) throw new Error('搜索词至少需要 2 个字符。')
+  if (q.length > 80) throw new Error('搜索词过长。')
+  const limit = Math.max(1, Math.min(100, Number(options.limit) || 40))
+  const url = `${base}/api/skills?q=${encodeURIComponent(q)}&page=1&pageSize=${String(limit)}`
+  const payload = await (options.fetchJsonImpl ?? fetchOneSkillsJson)(url, SEARCH_TIMEOUT_MS)
+  const record = asRecord(payload)
+  const raw = Array.isArray(record['items']) ? record['items'] : []
+  const skills: SkillMarketHit[] = []
+  for (const item of raw.slice(0, limit)) {
+    const entry = asRecord(item)
+    const slug = cleanOneSkillsSlug(entry['slug'])
+    if (slug === undefined) continue
+    skills.push({
+      id: slug,
+      source: 'one-skills',
+      skillId: slug,
+      name: readStringField(entry, 'name') || slug,
+      installs: Number(entry['download_count']) || 0,
+      url: `${base}/skills/${encodeURIComponent(slug)}`,
+    })
+  }
+  return { query: q, count: Number(record['total']) || skills.length, skills }
+}
+
+export async function readOneSkillsDetail(
+  slug: string,
+  origin: string,
+  options: SkillMarketOptions = {},
+): Promise<SkillMarketDetail> {
+  const clean = cleanOneSkillsSlug(slug)
+  if (clean === undefined) throw new Error('无效的 Skill 标识。')
+  const base = oneSkillsOriginOrThrow(origin)
+  const { skill } = await loadOneSkillsDetail(clean, base, options)
+  return {
+    id: clean,
+    name: readStringField(skill, 'name') || clean,
+    source: 'one-skills',
+    skillId: clean,
+    description: readStringField(skill, 'description') || readStringField(skill, 'summary'),
+    installCommand: '',
+    repository: readStringField(skill, 'upstream_repo'),
+    installs: String(Number(skill['download_count']) || 0),
+    stars: String(Number(skill['star_count']) || 0),
+    url: `${base}/skills/${encodeURIComponent(clean)}`,
+  }
+}
+
+export interface OneSkillsLatestVersion {
+  readonly identity: string
+  readonly version: string
+  readonly packageSha256: string
+}
+
+export async function latestOneSkillsVersion(
+  slug: string,
+  origin: string,
+  options: SkillMarketOptions = {},
+): Promise<OneSkillsLatestVersion> {
+  const clean = cleanOneSkillsSlug(slug)
+  if (clean === undefined) throw new Error('无效的 Skill 标识。')
+  const base = oneSkillsOriginOrThrow(origin)
+  const { version } = await loadOneSkillsDetail(clean, base, options)
+  return {
+    identity: oneSkillsIdentity(version),
+    version: version?.versionLabel ?? '',
+    packageSha256: version?.packageSha256 ?? '',
+  }
+}
+
+/**
+ * Download and unpack one One Skills package into a temporary directory the caller owns.
+ * The archive's SHA-256 is verified when the API publishes one, paths and symlinks are rejected,
+ * and a single wrapping directory is stripped so SKILL.md ends up at the root.
+ */
+export async function downloadSkillFromOneSkills(
+  slug: string,
+  origin: string,
+  options: SkillMarketOptions = {},
+): Promise<SkillInstallResult> {
+  const clean = cleanOneSkillsSlug(slug)
+  if (clean === undefined) throw new Error('无效的 Skill 标识。')
+  const base = oneSkillsOriginOrThrow(origin)
+  const { version } = await loadOneSkillsDetail(clean, base, options)
+  const identity = oneSkillsIdentity(version)
+  if (identity === '') throw new Error('One Skills 没有可安装的版本。')
+  const zip = await (options.fetchBytesImpl ?? fetchOneSkillsZip)(
+    `${base}/api/skills/${encodeURIComponent(clean)}/versions/latest/download`,
+    ONE_SKILLS_DOWNLOAD_TIMEOUT_MS,
+  )
+  if (version !== undefined && version.packageSha256 !== '') {
+    const actual = createHash('sha256').update(zip).digest('hex')
+    if (actual !== version.packageSha256) throw new Error('Skill 包校验失败（SHA-256 不匹配）。')
+  }
+  const entries = readZipEntries(zip, {
+    maxFiles: MAX_INSTALL_FILES,
+    maxFileBytes: MAX_INSTALL_FILE_BYTES,
+    maxTotalBytes: MAX_INSTALL_BYTES,
+  })
+  let files = entries
+  if (!files.some((entry) => entry.path === 'SKILL.md')) {
+    const tops = new Set(files.map((entry) => entry.path.split('/')[0]))
+    if (tops.size === 1) {
+      const only = [...tops][0]
+      if (only !== undefined && files.some((entry) => entry.path === `${only}/SKILL.md`)) {
+        files = files.map((entry) => ({ path: entry.path.slice(only.length + 1), data: entry.data }))
+      }
+    }
+  }
+  const skillFile = files.find((entry) => entry.path === 'SKILL.md')
+  if (skillFile === undefined) throw new Error('技能包缺少 SKILL.md。')
+  const text = skillFile.data.toString('utf8')
+  const name = skillNameFromMarkdown(text) || clean
+  const label = version?.versionLabel || skillVersionFromMarkdown(text) || ''
+  const directory = join(tmpdir(), `dsh-skill-${randomUUID().slice(0, 12)}`)
+  try {
+    let total = 0
+    for (const entry of files) {
+      total += entry.data.byteLength
+      if (total > MAX_INSTALL_BYTES) throw new Error('技能包过大，已拒绝。')
+      const destination = join(directory, entry.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, entry.data)
+    }
+    return {
+      directory,
+      name,
+      files: files.length,
+      sourceId: clean,
+      repository: '',
+      path: '',
+      branch: '',
+      commit: identity,
+      ...(label === '' ? {} : { version: label }),
+      provider: 'one-skills',
+      baseUrl: base,
+      ...(version !== undefined && version.packageSha256 !== '' ? { packageSha256: version.packageSha256 } : {}),
+    }
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true })
+    throw error
+  }
+}
+
 export interface SkillInstallResult {
   readonly directory: string
   readonly name: string
@@ -190,6 +480,12 @@ export interface SkillInstallResult {
   /** Empty when GitHub did not return a commit; the UI then treats the version as unknown. */
   readonly commit: string
   readonly version?: string
+  /** Which catalogue the skill came from; absent on skills.sh installs recorded by older shells. */
+  readonly provider?: SkillMarketProvider
+  /** Base URL of the One Skills server, recorded so the source is self-describing. */
+  readonly baseUrl?: string
+  /** SHA-256 of the downloaded package, used as the version identity for updates. */
+  readonly packageSha256?: string
 }
 
 interface GithubTreeEntry {

@@ -6,6 +6,8 @@
  * user has not chosen a value.
  */
 
+import { DEFAULT_ONE_SKILLS_URL, normalizeOneSkillsUrl } from './skill-sources.ts'
+
 /**
  * Add the channel's default port when the settings have no explicit one.
  *
@@ -42,6 +44,8 @@ export interface SettingsInput {
   readonly checkDshOnStart?: boolean
   /** Whether the shell offers its self-hosted sidebar browser (and the agent's browser tools). */
   readonly browserEnabled?: boolean
+  /** Skill market's One Skills base URL; blank disables the source, absent leaves it unchanged. */
+  readonly oneSkillsUrl?: string
   /** Phone access over the local network: off until the user turns it on. */
   readonly pocketEnabled?: boolean
   readonly pocketPort?: number
@@ -131,6 +135,7 @@ export function mergeSettingsInput(raw: unknown, input: SettingsInput, defaultPo
   const proxy = asRecord(document.proxy)
   const updates = asRecord(document.updates)
   const browser = asRecord(document.browser)
+  const skills = asRecord(document.skills)
   const changed: string[] = []
 
   const nextPort = input.servicePort ?? readNumber(service, 'port') ?? defaultPort
@@ -184,6 +189,23 @@ export function mergeSettingsInput(raw: unknown, input: SettingsInput, defaultPo
   if (input.browserEnabled !== undefined && readBoolean(browser, 'enabled', true) !== input.browserEnabled) {
     browser.enabled = input.browserEnabled
     changed.push('browser.enabled')
+  }
+
+  if (input.oneSkillsUrl !== undefined) {
+    const submitted = input.oneSkillsUrl.trim()
+    const normalized = normalizeOneSkillsUrl(submitted)
+    if (submitted !== '' && normalized === '') {
+      return { ok: false, reason: 'One Skills 地址必须是有效的 http(s) 地址' }
+    }
+    // An absent key means the shipped default is in effect, so submitting the default is not a
+    // change; clearing it is, because it turns the source off.
+    const current = typeof skills.oneSkillsUrl === 'string'
+      ? normalizeOneSkillsUrl(skills.oneSkillsUrl)
+      : DEFAULT_ONE_SKILLS_URL
+    if (current !== normalized) {
+      skills.oneSkillsUrl = normalized
+      changed.push('skills.oneSkillsUrl')
+    }
   }
 
   const pocket = asRecord(document.pocket)
@@ -247,11 +269,14 @@ export function mergeSettingsInput(raw: unknown, input: SettingsInput, defaultPo
 
   if (Object.keys(tunnel).length > 0) pocket.tunnel = tunnel
   const sections = { service, proxy, updates, browser }
+  const withSkills = Object.keys(skills).length === 0
+    ? sections
+    : { ...sections, skills }
   return {
     ok: true,
     // An empty section is left out entirely: a file that never had phone access should not gain a
     // stray `"pocket": {}` just because the page submitted the form.
-    document: Object.keys(pocket).length === 0 ? { ...document, ...sections } : { ...document, ...sections, pocket },
+    document: Object.keys(pocket).length === 0 ? { ...document, ...withSkills } : { ...document, ...withSkills, pocket },
     changed,
   }
 }

@@ -429,10 +429,14 @@
 
     <section class="panel" id="panelMarket">
       <div class="toolbar">
-        <input type="text" id="marketQuery" placeholder="搜索 skills.sh，例如 react、testing" />
+        <select id="marketSource" aria-label="技能来源">
+          <option value="skills.sh">skills.sh</option>
+          <option value="one-skills">One Skills</option>
+        </select>
+        <input type="text" id="marketQuery" placeholder="搜索 Skill，例如 react、testing" />
         <button type="button" class="primary" id="marketSearch">搜索</button>
       </div>
-      <p class="hint">搜索 skills.sh 并安装到全局或项目。安装会下载到壳的本地 Skill 库，再链接到所选位置；不会执行第三方脚本。</p>
+      <p class="hint">从所选来源搜索并安装到全局或项目。安装会下载到壳的本地 Skill 库，再链接到所选位置；不会执行第三方脚本。One Skills 地址可在桌面端设置里配置。</p>
       <div class="scroll" id="marketResults"></div>
       <dialog class="market-modal" id="marketDetailDialog">
         <div class="market-detail" id="marketDetail"></div>
@@ -1201,7 +1205,7 @@
       }
     }
 
-    let skillState = { libraryRoot: '', publications: [], groups: [], library: [], scope: 'all', updates: {}, checking: false, updating: '' }
+    let skillState = { libraryRoot: '', publications: [], groups: [], library: [], workspaces: [], oneSkillsUrl: '', scope: 'all', updates: {}, checking: false, updating: '' }
 
     function samePath(left, right) {
       return String(left || '').toLowerCase() === String(right || '').toLowerCase()
@@ -1322,6 +1326,7 @@
         groups,
         library,
         workspaces: (state && state.workspaces) || [],
+        oneSkillsUrl: (state && state.oneSkillsUrl) || '',
         scope: skillState.scope || 'all',
         updates: skillState.updates || {},
         checking: Boolean(skillState.checking),
@@ -1330,6 +1335,7 @@
       $('libraryHint').textContent = state && state.libraryRoot
         ? '本地库：' + state.libraryRoot + '。发布只创建指向本地库的 junction，不复制源文件。'
         : ''
+      syncMarketSources()
       renderSkillScopes(groups, library)
       const list = $('skillList')
       list.replaceChildren()
@@ -1357,7 +1363,7 @@
           const version = skill.version || (source && source.version) || (source && source.commit ? source.commit.slice(0, 8) : '')
           const sourceRow = el('div', 'summary')
           sourceRow.textContent = source
-            ? '来源：' + source.id + ' · 版本 ' + (version || '未标注') + (source.commit ? ' · ' + source.commit.slice(0, 8) : '')
+            ? '来源：' + (source.provider === 'one-skills' ? 'One Skills · ' : 'skills.sh · ') + source.id + ' · 版本 ' + (version || '未标注') + (source.commit ? ' · ' + source.commit.slice(0, 8) : '')
             : '版本 ' + (version || '未标注') + ' · 来源未记录（重新从市场安装后可检查更新）'
           grow.append(sourceRow)
           if (update) {
@@ -1456,6 +1462,7 @@
         const state = await api.skills()
         $('skillsRoot').textContent = (state && state.skillsRoot) || ''
         $('skillsRoot').title = (state && state.skillsRoot) || ''
+        marketSourcesLoaded = true
         renderSkills(state)
       } catch (error) {
         setStatus('读取 Skills 失败：' + String(error), 'error')
@@ -1590,6 +1597,36 @@
     }
 
     let marketDetail = null
+    let marketProvider = ''
+    let marketSourcesLoaded = false
+    let installProvider = 'skills.sh'
+
+    function marketProviderLabel(provider) {
+      return provider === 'one-skills' ? 'One Skills' : 'skills.sh'
+    }
+
+    function currentMarketProvider() {
+      if (marketProvider === 'one-skills' || marketProvider === 'skills.sh') return marketProvider
+      return skillState.oneSkillsUrl ? 'one-skills' : 'skills.sh'
+    }
+
+    function syncMarketSources() {
+      const select = $('marketSource')
+      const oneOption = [...select.options].find((option) => option.value === 'one-skills')
+      const configured = Boolean(skillState.oneSkillsUrl)
+      if (oneOption) {
+        oneOption.disabled = !configured
+        oneOption.hidden = !configured
+        oneOption.textContent = configured ? 'One Skills' : 'One Skills（未配置）'
+      }
+      if (marketProvider === '' && configured) marketProvider = 'one-skills'
+      if (!configured && marketProvider === 'one-skills') marketProvider = 'skills.sh'
+      const provider = currentMarketProvider()
+      select.value = provider
+      $('marketQuery').placeholder = provider === 'one-skills'
+        ? '搜索 One Skills，例如 react、testing'
+        : '搜索 skills.sh，例如 react、testing'
+    }
 
     function installsText(value) {
       if (typeof value === 'string') return value.trim() === '' ? '—' : value
@@ -1597,7 +1634,7 @@
       return Number.isFinite(number) && number > 0 ? number.toLocaleString() : '—'
     }
 
-    function renderMarket(skills) {
+    function renderMarket(skills, provider) {
       const list = $('marketResults')
       list.replaceChildren()
       if (!skills || skills.length === 0) {
@@ -1608,16 +1645,16 @@
         const card = el('div', 'card')
         const grow = el('div', 'grow')
         const name = el('div', 'name', skill.name)
-        name.append(tag('skills.sh'))
+        name.append(tag(marketProviderLabel(provider)))
         grow.append(name)
         grow.append(el('div', 'summary', skill.id))
         grow.append(el('div', 'summary', '安装量：' + installsText(skill.installs)))
         const actions = el('div', 'actions')
         const install = el('button', 'small primary', '安装')
-        install.addEventListener('click', () => { void installFromMarket(skill.id) })
+        install.addEventListener('click', () => { void installFromMarket(skill.id, provider) })
         actions.append(install)
         const view = el('button', 'small', '详情')
-        view.addEventListener('click', () => { void showMarketDetail(skill.id) })
+        view.addEventListener('click', () => { void showMarketDetail(skill.id, provider) })
         actions.append(view)
         const open = el('button', 'small', '打开')
         open.addEventListener('click', () => { void openMarket(skill.url) })
@@ -1633,30 +1670,31 @@
         setStatus('搜索词至少 2 个字符。', 'error')
         return
       }
-      setStatus('正在搜索 skills.sh…')
+      const provider = currentMarketProvider()
+      setStatus('正在搜索 ' + marketProviderLabel(provider) + '…')
       closeMarketDetail()
       $('marketResults').replaceChildren()
       try {
-        const result = await api.marketSearch(query, 60)
+        const result = await api.marketSearch(query, 60, provider)
         const skills = (result && result.skills) || []
-        renderMarket(skills)
+        renderMarket(skills, provider)
         setStatus('找到 ' + skills.length + ' 个 Skill。', 'ok')
       } catch (error) {
         setStatus('搜索失败：' + String(error), 'error')
       }
     }
 
-    async function showMarketDetail(id) {
+    async function showMarketDetail(id, provider) {
       const box = $('marketDetail')
       const dialog = $('marketDetailDialog')
       if (!dialog.open) dialog.showModal()
       box.replaceChildren(el('div', 'empty', '正在读取详情…'))
       try {
-        const detail = await api.marketDetail(id)
+        const detail = await api.marketDetail(id, provider)
         marketDetail = detail
         box.replaceChildren()
         const title = el('div', 'name', detail.name || id)
-        title.append(tag('skills.sh'))
+        title.append(tag(marketProviderLabel(provider)))
         box.append(title)
         box.append(el('div', 'summary', detail.id || id))
         if (detail.description) box.append(el('div', 'desc', detail.description))
@@ -1674,9 +1712,9 @@
         }
         const actions = el('div', 'actions')
         const install = el('button', 'small primary', '安装…')
-        install.addEventListener('click', () => { openInstallDialog(detail) })
+        install.addEventListener('click', () => { openInstallDialog(detail, provider) })
         actions.append(install)
-        const repo = el('button', 'small', '打开 skills.sh')
+        const repo = el('button', 'small', '打开 ' + marketProviderLabel(provider))
         repo.addEventListener('click', () => { if (detail.url) void openMarket(detail.url) })
         actions.append(repo)
         const close = el('button', 'small', '关闭')
@@ -1695,11 +1733,11 @@
       $('marketDetail').replaceChildren()
     }
 
-    async function installFromMarket(id) {
+    async function installFromMarket(id, provider) {
       try {
-        const detail = await api.marketDetail(id)
+        const detail = await api.marketDetail(id, provider)
         closeMarketDetail()
-        openInstallDialog(detail)
+        openInstallDialog(detail, provider)
       } catch (error) {
         setStatus('读取安装信息失败：' + String(error), 'error')
       }
@@ -1708,8 +1746,9 @@
     let installDetail = null
     let installTargets = []
 
-    function openInstallDialog(detail) {
+    function openInstallDialog(detail, provider) {
       installDetail = detail
+      installProvider = provider === 'one-skills' ? 'one-skills' : 'skills.sh'
       installTargets = [
         { kind: 'global', root: 'dsh', label: '全局 · .dsh/skills' },
         { kind: 'global', root: 'agents', label: '全局 · .agents/skills' },
@@ -1743,7 +1782,7 @@
           kind: target.kind,
           root: target.root,
           ...(target.projectRoot ? { projectRoot: target.projectRoot } : {}),
-        })
+        }, installProvider)
         if (!result || result.ok !== true) {
           setStatus((result && result.reason) || '安装失败。', 'error')
           return
@@ -1796,6 +1835,7 @@
       $('panelSkills').classList.toggle('active', name === 'skills')
       $('panelMarket').classList.toggle('active', name === 'market')
       if (name === 'skills') void loadSkills()
+      if (name === 'market' && !marketSourcesLoaded) void loadSkills()
     }
 
     function wire() {
@@ -1856,6 +1896,10 @@
       $('checkSkillUpdates').addEventListener('click', () => { void checkSkillUpdates() })
       $('refreshSkills').addEventListener('click', () => { void loadSkills() })
       $('marketSearch').addEventListener('click', () => { void searchMarket() })
+      $('marketSource').addEventListener('change', () => {
+        marketProvider = $('marketSource').value === 'one-skills' ? 'one-skills' : 'skills.sh'
+        syncMarketSources()
+      })
       $('marketQuery').addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
           event.preventDefault()

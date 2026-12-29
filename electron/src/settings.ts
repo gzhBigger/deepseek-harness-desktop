@@ -12,6 +12,7 @@ import { clampAutoReleaseSeconds, DEFAULT_AUTO_RELEASE_SECONDS } from './browser
 import { DEFAULT_POCKET_SETTINGS, withServicePort, type PocketSettings } from './settings-shape.ts'
 import { bridgeDir } from './paths.ts'
 import { join } from 'node:path'
+import { DEFAULT_ONE_SKILLS_URL, normalizeOneSkillsUrl } from './skill-sources.ts'
 
 export interface ManagedProxy {
   readonly enabled: boolean
@@ -55,11 +56,19 @@ export interface ShellSettings {
   readonly browser: BrowserPreferences
   /** Phone access over the local network; off until the user turns it on. */
   readonly pocket: PocketSettings
+  /** Skill market sources; the default One Skills address can be replaced or cleared. */
+  readonly skills: SkillSettings
+}
+
+export interface SkillSettings {
+  /** Blank disables the One Skills source; the skills.sh source is always available. */
+  readonly oneSkillsUrl: string
 }
 
 export const EMPTY_PROXY: ManagedProxy = { enabled: false, httpProxy: '', httpsProxy: '', noProxy: '' }
 export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = { checkDesktopOnStart: true, checkDshOnStart: true }
 export const DEFAULT_BROWSER_PREFERENCES: BrowserPreferences = { enabled: true, agentTools: 'auto', autoReleaseSeconds: DEFAULT_AUTO_RELEASE_SECONDS }
+export const DEFAULT_SKILL_SETTINGS: SkillSettings = { oneSkillsUrl: DEFAULT_ONE_SKILLS_URL }
 
 /** Keep a hand-edited settings file from producing a silly idle window. */
 function clampBrowserAutoRelease(value: unknown): number {
@@ -82,6 +91,7 @@ export function readShellSettings(): ShellSettings {
     updates: DEFAULT_UPDATE_PREFERENCES,
     browser: DEFAULT_BROWSER_PREFERENCES,
     pocket: DEFAULT_POCKET_SETTINGS,
+    skills: DEFAULT_SKILL_SETTINGS,
   }
   let raw: unknown
   try {
@@ -98,6 +108,7 @@ export function readShellSettings(): ShellSettings {
   const updatesRecord = typeof record.updates === 'object' && record.updates !== null ? record.updates as Record<string, unknown> : {}
   const browserRecord = typeof record.browser === 'object' && record.browser !== null ? record.browser as Record<string, unknown> : {}
   const pocketRecord = typeof record.pocket === 'object' && record.pocket !== null ? record.pocket as Record<string, unknown> : {}
+  const skillsRecord = typeof record.skills === 'object' && record.skills !== null ? record.skills as Record<string, unknown> : {}
   const port = typeof service.port === 'number' ? service.port : undefined
   // `tray` was the pre-P2 spelling in this shell; the panel plugin writes
   // `minimizeToTray` and both must keep working.
@@ -123,6 +134,13 @@ export function readShellSettings(): ShellSettings {
         ? browserRecord.agentTools
         : 'auto',
       autoReleaseSeconds: clampBrowserAutoRelease(browserRecord.autoReleaseSeconds),
+    },
+    skills: {
+      // Absent keeps the shipped default; an explicit blank disables One Skills. A malformed
+      // stored URL parses to '' too, so the page shows it as off instead of guessing a host.
+      oneSkillsUrl: typeof skillsRecord.oneSkillsUrl === 'string'
+        ? normalizeOneSkillsUrl(skillsRecord.oneSkillsUrl)
+        : DEFAULT_ONE_SKILLS_URL,
     },
     pocket: {
       enabled: pocketRecord.enabled === true,

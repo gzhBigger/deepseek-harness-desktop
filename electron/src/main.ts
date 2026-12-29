@@ -1455,6 +1455,7 @@ function settingsSnapshot(): SettingsSnapshot {
       checkDesktopOnStart: shellSettings.updates.checkDesktopOnStart,
       checkDshOnStart: shellSettings.updates.checkDshOnStart,
       browserEnabled: shellSettings.browser.enabled,
+      oneSkillsUrl: shellSettings.skills.oneSkillsUrl,
       pocketEnabled: shellSettings.pocket.enabled,
       pocketPort: shellSettings.pocket.port,
       pocketTunnelEnabled: shellSettings.pocket.tunnel.enabled,
@@ -1781,6 +1782,7 @@ function installMcpWindow(): void {
     store,
     isShellDocument: isLauncherSender,
     restart: () => { restartShell('MCP 配置变更后重启') },
+    oneSkillsUrl: () => shellSettings.skills.oneSkillsUrl,
     ...(node.path === '' ? {} : { nodeExecutable: node.path, nodeSource: node.source }),
   })
   mcpWindowRef.install()

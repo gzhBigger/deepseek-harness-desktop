@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { deflateRawSync } from 'node:zlib'
 
-import { downloadSkillFromGithub, parseSkillDetail, readSkillDetail, searchSkillMarket } from './skill-market.ts'
+import { downloadSkillFromGithub, downloadSkillFromOneSkills, parseSkillDetail, readOneSkillsDetail, readSkillDetail, searchOneSkills, searchSkillMarket } from './skill-market.ts'
 
 const page = `<!doctype html><html><head>
 <meta name="description" content="Build reliable React interfaces." />
@@ -126,6 +128,184 @@ test('downloadSkillFromGithub picks the SKILL.md directory and rejects symlinks'
   } finally {
     globalThis.fetch = original
   }
+})
+
+interface ZipFixtureEntry {
+  readonly path: string
+  readonly data: string | Buffer
+  readonly method?: number
+  readonly externalAttributes?: number
+}
+
+function buildZip(entries: readonly ZipFixtureEntry[]): Buffer {
+  const locals: Buffer[] = []
+  const centrals: Buffer[] = []
+  let offset = 0
+  for (const entry of entries) {
+    const name = Buffer.from(entry.path, 'utf8')
+    const raw = typeof entry.data === 'string' ? Buffer.from(entry.data, 'utf8') : entry.data
+    const method = entry.method ?? 8
+    const payload = method === 8 ? deflateRawSync(raw) : raw
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(0x800, 6)
+    local.writeUInt16LE(method, 8)
+    local.writeUInt32LE(payload.byteLength, 18)
+    local.writeUInt32LE(raw.byteLength, 22)
+    local.writeUInt16LE(name.byteLength, 26)
+    locals.push(local, name, payload)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0)
+    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(20, 6)
+    central.writeUInt16LE(0x800, 8)
+    central.writeUInt16LE(method, 10)
+    central.writeUInt32LE(payload.byteLength, 20)
+    central.writeUInt32LE(raw.byteLength, 24)
+    central.writeUInt16LE(name.byteLength, 28)
+    central.writeUInt32LE(entry.externalAttributes ?? 0, 38)
+    central.writeUInt32LE(offset, 42)
+    centrals.push(central, name)
+    offset += 30 + name.byteLength + payload.byteLength
+  }
+  const centralDirectory = Buffer.concat(centrals)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(centralDirectory.byteLength, 12)
+  eocd.writeUInt32LE(offset, 16)
+  return Buffer.concat([...locals, centralDirectory, eocd])
+}
+
+function oneSkillsPayload(zip: Buffer, overrides: Record<string, unknown> = {}): unknown {
+  const sha = createHash('sha256').update(zip).digest('hex')
+  return {
+    skill: {
+      id: 7,
+      slug: 'ponytail',
+      name: 'Ponytail',
+      description: 'Lazy senior dev mode',
+      summary: 'short',
+      download_count: 12,
+      star_count: 3,
+      upstream_repo: null,
+      current_version_id: 2,
+    },
+    versions: [
+      { id: 1, seq: 1, version_label: '0.9.0', package_sha256: 'old', package_bytes: 1 },
+      { id: 2, seq: 2, version_label: '1.0.0', package_sha256: sha, package_bytes: zip.byteLength },
+    ],
+    ...overrides,
+  }
+}
+
+test('searchOneSkills queries the configured server and maps rows', async () => {
+  const result = await searchOneSkills('react', 'http://10.100.5.21:7788/', {
+    fetchJsonImpl: async (url) => {
+      assert.equal(url, 'http://10.100.5.21:7788/api/skills?q=react&page=1&pageSize=40')
+      return {
+        total: 2,
+        items: [
+          { slug: 'react-best-practices', name: 'React Best Practices', download_count: 9 },
+          { slug: '../bad', name: 'bad' },
+        ],
+      }
+    },
+  })
+  assert.equal(result.query, 'react')
+  assert.equal(result.count, 2)
+  assert.deepEqual(result.skills, [{
+    id: 'react-best-practices',
+    source: 'one-skills',
+    skillId: 'react-best-practices',
+    name: 'React Best Practices',
+    installs: 9,
+    url: 'http://10.100.5.21:7788/skills/react-best-practices',
+  }])
+})
+
+test('One Skills calls refuse a blank or invalid server address', async () => {
+  await assert.rejects(() => searchOneSkills('react', ''), /尚未配置 One Skills 地址/u)
+  await assert.rejects(() => readOneSkillsDetail('ponytail', 'file:///etc/passwd'), /尚未配置 One Skills 地址/u)
+})
+
+test('readOneSkillsDetail maps the API record', async () => {
+  const detail = await readOneSkillsDetail('ponytail', 'http://10.100.5.21:7788', {
+    fetchJsonImpl: async (url) => {
+      assert.equal(url, 'http://10.100.5.21:7788/api/skills/ponytail')
+      return oneSkillsPayload(buildZip([{ path: 'SKILL.md', data: '---\nname: ponytail\n---\n' }]))
+    },
+  })
+  assert.equal(detail.name, 'Ponytail')
+  assert.equal(detail.source, 'one-skills')
+  assert.equal(detail.repository, '')
+  assert.equal(detail.installs, '12')
+  assert.equal(detail.stars, '3')
+  assert.equal(detail.url, 'http://10.100.5.21:7788/skills/ponytail')
+})
+
+test('downloadSkillFromOneSkills verifies the package and unpacks SKILL.md', async () => {
+  const zip = buildZip([
+    { path: 'SKILL.md', data: '---\nname: ponytail\ndescription: lazy\n---\n# Ponytail\n' },
+    { path: 'agents/openai.yaml', data: 'name: ponytail\n' },
+  ])
+  const payload = oneSkillsPayload(zip)
+  const result = await downloadSkillFromOneSkills('ponytail', 'http://10.100.5.21:7788/', {
+    fetchJsonImpl: async () => payload,
+    fetchBytesImpl: async (url) => {
+      assert.equal(url, 'http://10.100.5.21:7788/api/skills/ponytail/versions/latest/download')
+      return zip
+    },
+  })
+  try {
+    assert.equal(result.name, 'ponytail')
+    assert.equal(result.version, '1.0.0')
+    assert.equal(result.provider, 'one-skills')
+    assert.equal(result.baseUrl, 'http://10.100.5.21:7788')
+    assert.equal(result.commit, createHash('sha256').update(zip).digest('hex'))
+    assert.equal(result.files, 2)
+    assert.equal(readFileSync(join(result.directory, 'SKILL.md'), 'utf8').includes('name: ponytail'), true)
+    assert.equal(readFileSync(join(result.directory, 'agents', 'openai.yaml'), 'utf8'), 'name: ponytail\n')
+  } finally {
+    await rm(result.directory, { recursive: true, force: true })
+  }
+})
+
+test('downloadSkillFromOneSkills strips a single wrapping directory', async () => {
+  const zip = buildZip([
+    { path: 'demo/SKILL.md', data: '---\nname: demo\n---\n' },
+    { path: 'demo/notes.md', data: 'notes' },
+  ])
+  const result = await downloadSkillFromOneSkills('demo', 'https://skills.example/base', {
+    fetchJsonImpl: async () => ({ skill: { slug: 'demo', current_version: { seq: 1, version_label: '1.0' } }, versions: [] }),
+    fetchBytesImpl: async () => zip,
+  })
+  try {
+    assert.equal(result.name, 'demo')
+    assert.equal(readFileSync(join(result.directory, 'notes.md'), 'utf8'), 'notes')
+    assert.equal(result.baseUrl, 'https://skills.example/base')
+  } finally {
+    await rm(result.directory, { recursive: true, force: true })
+  }
+})
+
+test('downloadSkillFromOneSkills rejects a tampered package and a traversal path', async () => {
+  const zip = buildZip([{ path: 'SKILL.md', data: '---\nname: demo\n---\n' }])
+  await assert.rejects(() => downloadSkillFromOneSkills('demo', 'http://10.100.5.21:7788', {
+    fetchJsonImpl: async () => oneSkillsPayload(zip, { versions: [{ id: 2, seq: 2, version_label: '1.0.0', package_sha256: '0'.repeat(64) }] }),
+    fetchBytesImpl: async () => zip,
+  }), /SHA-256 不匹配/u)
+
+  const evil = buildZip([
+    { path: 'SKILL.md', data: '---\nname: demo\n---\n' },
+    { path: '../escape.md', data: 'x' },
+  ])
+  await assert.rejects(() => downloadSkillFromOneSkills('demo', 'http://10.100.5.21:7788', {
+    fetchJsonImpl: async () => ({ skill: { slug: 'demo', current_version_id: 1 }, versions: [{ id: 1, seq: 1, version_label: '1.0.0' }] }),
+    fetchBytesImpl: async () => evil,
+  }), /非法路径/u)
 })
 
 test('downloadSkillFromGithub accepts a SKILL.md at the repository root', async () => {

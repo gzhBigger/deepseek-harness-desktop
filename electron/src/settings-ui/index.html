@@ -123,6 +123,15 @@
   </section>
 
   <section>
+    <h2>Skill 市场</h2>
+    <div class="row">
+      <label for="oneSkillsUrl">One Skills 地址</label>
+      <input id="oneSkillsUrl" type="text" placeholder="http://10.100.5.21:7788" data-testid="one-skills-url" />
+    </div>
+    <p class="inline-hint">从 One Skills 搜索并安装 Skill 时使用的服务地址（含 http:// 或 https://）。清空后市场只保留 skills.sh；修改后无需重启，下一次搜索生效。</p>
+  </section>
+
+  <section>
     <h2>更新检查</h2>
     <div class="checks">
       <label><input type="checkbox" id="checkDesktopOnStart" data-testid="check-desktop" /> 启动时检查桌面端更新</label>
@@ -174,6 +183,7 @@
       document.getElementById('checkDesktopOnStart').checked = v.checkDesktopOnStart
       document.getElementById('checkDshOnStart').checked = v.checkDshOnStart
       document.getElementById('browserEnabled').checked = v.browserEnabled !== false
+      document.getElementById('oneSkillsUrl').value = v.oneSkillsUrl || ''
       const rows = [
         ['桌面端版本', state.facts.desktopVersion],
         ['随包 DSH', state.facts.runtimeVersion + '（' + state.facts.runtimeSource + '）'],
@@ -202,6 +212,7 @@
         checkDesktopOnStart: document.getElementById('checkDesktopOnStart').checked,
         checkDshOnStart: document.getElementById('checkDshOnStart').checked,
         browserEnabled: document.getElementById('browserEnabled').checked,
+        oneSkillsUrl: document.getElementById('oneSkillsUrl').value,
       }
     }
 
