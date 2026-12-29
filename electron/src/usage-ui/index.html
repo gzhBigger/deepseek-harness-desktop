@@ -273,6 +273,7 @@
     <div class="title">
       <h1>ONE-WAY 用量</h1>
       <span class="tag" id="sessionState">未登录</span>
+      <span class="muted" id="sessionExpiry"></span>
     </div>
     <div class="ident">
       <span>用户</span><span class="v" id="userName">—</span>
@@ -1166,6 +1167,9 @@
       const badge = $('sessionState')
       badge.textContent = loggedIn ? '已登录' : '未登录'
       badge.className = 'tag' + (loggedIn ? ' ok' : '')
+      $('sessionExpiry').textContent = loggedIn && typeof state.sessionExpiresAt === 'number'
+        ? '会话有效至 ' + fmtTime(state.sessionExpiresAt) + '（到期前自动续期）'
+        : ''
       $('logoutBtn').hidden = !loggedIn
       $('loginBtn').hidden = loggedIn
       $('loginPrompt').hidden = loggedIn
@@ -1175,7 +1179,8 @@
       renderTrend(state)
       renderChannels(state)
       renderModels(state)
-      if (state.error) setStatus('数据刷新失败：' + String(state.error) + '。可点「立即刷新」重试。', true)
+      if (state.renewalError) setStatus('自动续期提醒：' + String(state.renewalError), true)
+      else if (state.error) setStatus('数据刷新失败：' + String(state.error) + '。可点「立即刷新」重试。', true)
       if (!loggedIn) resetLogs()
       else if (activeTab === 'logs' && !logs.loaded) void loadLogs(1)
     }
@@ -1188,7 +1193,7 @@
       try {
         const snapshot = await api.refresh()
         render(snapshot)
-        if (!snapshot || !snapshot.error) setStatus('')
+        if (!snapshot || (!snapshot.error && !snapshot.renewalError)) setStatus('')
       } catch (error) {
         setStatus('刷新失败：' + messageOf(error), true)
       } finally {
@@ -1246,7 +1251,7 @@
         try {
           const snapshot = await api.get()
           render(snapshot)
-          if (!snapshot || !snapshot.error) setStatus('')
+          if (!snapshot || (!snapshot.error && !snapshot.renewalError)) setStatus('')
         } catch (error) {
           setStatus('读取用量失败：' + messageOf(error) + '，' + settingsCache.refreshSeconds + ' 秒后重试。', true)
         }

@@ -14,10 +14,15 @@ import { test } from 'node:test'
 import {
   AuthError,
   CookieJar,
+  ONEWAY_RENEWAL_WINDOW_MS,
+  ONEWAY_SESSION_TTL_MS,
   USAGE_DEFAULTS,
+  computeOnewaySessionExpiry,
   createUsageService,
+  isOnewayRenewalDue,
   parseLogs,
   parseMagnitude,
+  parseOnewaySessionIssuedAt,
   parseUsage,
   type UsageConfig,
   type UsageScope,
@@ -235,7 +240,9 @@ function createHarness(handler: MockHandler, initial: Partial<UsageConfig> = {})
   const scope = createScope(initial)
   const clock = { now: 1_700_000_000_000 }
   const { fetchImpl, calls } = createFetch(handler)
-  const service = createUsageService({ scope: scope.scope, fetchImpl, now: () => clock.now, log: () => {} })
+  // Tests drive renewal explicitly through renewIfNeeded(); the background timer is covered by the
+  // service's own startup wiring, not by every harness here.
+  const service = createUsageService({ scope: scope.scope, fetchImpl, now: () => clock.now, log: () => {}, autoRenew: false })
   return { service, scope, calls, clock, advance: (ms) => { clock.now += ms } }
 }
 
@@ -999,4 +1006,132 @@ test('logout clears the session and returns the signed-out snapshot', async () =
   assert.equal(harness.scope.read().sessionCookie, '')
   assert.ok(harness.scope.patches.some(patch => patch.sessionCookie === ''))
   assert.equal(harness.calls.length, 1, '退出登录不需要再请求网关')
+})
+
+/* ------------------------------------------------------------------ */
+/* Automatic session renewal                                           */
+/* ------------------------------------------------------------------ */
+
+function sessionToken(iatSeconds: number): string {
+  return `${Buffer.from(JSON.stringify({ id: 1, u: 'u', n: 'n', r: 'r', iat: iatSeconds })).toString('base64url')}.sig`
+}
+
+function sessionJar(token: string, expires: number): string {
+  return JSON.stringify([{ name: 'axonhub_session', value: token, domain: 'oneway.test', path: '/', expires }])
+}
+
+test('session expiry comes from the cookie, then from the token iat, and is unknown otherwise', () => {
+  const iat = 1_700_000_000
+  const now = iat * 1000
+  const token = sessionToken(iat)
+  assert.equal(parseOnewaySessionIssuedAt(token), now)
+  assert.equal(parseOnewaySessionIssuedAt('not-a-jwt'), null)
+  assert.equal(parseOnewaySessionIssuedAt(`${Buffer.from('{}').toString('base64url')}.sig`), null)
+  assert.equal(computeOnewaySessionExpiry({ token, now }), now + ONEWAY_SESSION_TTL_MS)
+  assert.equal(computeOnewaySessionExpiry({ token, cookieExpiresAt: 123, now }), 123)
+  // Inside 24 h of expiry renewal is due; earlier than that it is not.
+  const expiry = now + ONEWAY_SESSION_TTL_MS
+  assert.equal(isOnewayRenewalDue(expiry, expiry - ONEWAY_RENEWAL_WINDOW_MS), true)
+  assert.equal(isOnewayRenewalDue(expiry, expiry - ONEWAY_RENEWAL_WINDOW_MS - 1), false)
+})
+
+test('renewIfNeeded renews inside the window, persists the new token and refreshes usage', async () => {
+  const iat = 1_700_000_000
+  const oldToken = sessionToken(iat)
+  const oldExpires = iat * 1000 + ONEWAY_SESSION_TTL_MS
+  const newToken = sessionToken(iat + 6 * 24 * 60 * 60)
+  const newExpires = oldExpires + 12 * 60 * 60 * 1000
+  let renewCalls = 0
+  const handler: MockHandler = ({ url }) => {
+    if (url === 'https://oneway.test/api/mcode/session/renew') {
+      renewCalls += 1
+      return { json: { ok: true, token: newToken, expiresAt: newExpires } }
+    }
+    if (url.startsWith('https://oneway.test/my-usage')) return { status: 200, body: USAGE_HTML }
+    return { status: 404 }
+  }
+  const harness = createHarness(handler, { sessionCookie: sessionJar(oldToken, oldExpires) })
+  const before = await harness.service.snapshot()
+  assert.equal(before.loggedIn, true)
+  assert.equal(before.sessionExpiresAt, oldExpires)
+  assert.equal(renewCalls, 0, '刚登录的七天会话不应续期')
+
+  harness.advance(6 * 24 * 60 * 60 * 1000)
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 1)
+  const renewCall = harness.calls.find(call => call.url.endsWith('/api/mcode/session/renew'))
+  assert.ok(renewCall !== undefined)
+  assert.equal(renewCall.init.method, 'POST')
+  assert.ok(headerValue(renewCall, 'cookie').includes(`axonhub_session=${oldToken}`), '续期请求应携带当前 token')
+
+  const persisted = harness.scope.read().sessionCookie
+  assert.ok(persisted.includes(newToken), '新 token 应写回持久化 Cookie')
+  const restored = CookieJar.restore(persisted)
+  assert.equal(restored.cookieFor('https://oneway.test/my-usage', 'axonhub_session')?.expires, newExpires)
+
+  const after = await harness.service.snapshot()
+  assert.equal(after.sessionExpiresAt, newExpires)
+  assert.equal(after.renewalError, undefined)
+  const usageCalls = harness.calls.filter(call => call.url.startsWith('https://oneway.test/my-usage'))
+  assert.ok(headerValue(usageCalls.at(-1) as FetchCall, 'cookie').includes(`axonhub_session=${newToken}`))
+
+  // The renewed session is fresh again, so a second check does nothing.
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 1)
+})
+
+test('renewal stops on not_primary and reports the reason without signing out', async () => {
+  const iat = 1_700_000_000
+  const token = sessionToken(iat)
+  const expires = iat * 1000 + ONEWAY_SESSION_TTL_MS
+  let renewCalls = 0
+  const harness = createHarness(({ url }) => {
+    if (url.endsWith('/api/mcode/session/renew')) {
+      renewCalls += 1
+      return { status: 403, json: { ok: false, error: 'not_primary' } }
+    }
+    return url.startsWith('https://oneway.test/my-usage') ? { status: 200, body: USAGE_HTML } : { status: 404 }
+  }, { sessionCookie: sessionJar(token, expires) })
+
+  harness.advance(6 * 24 * 60 * 60 * 1000)
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 1)
+  const snapshot = await harness.service.snapshot()
+  assert.equal(snapshot.loggedIn, true, '未被网关拒绝前现有会话仍可继续使用')
+  assert.match(snapshot.renewalError ?? '', /主设备/u)
+
+  // The same token is not retried automatically; a new login resets the block.
+  harness.advance(60 * 60 * 1000)
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 1)
+})
+
+test('transient renewal failures back off and recover', async () => {
+  const iat = 1_700_000_000
+  const token = sessionToken(iat)
+  const expires = iat * 1000 + ONEWAY_SESSION_TTL_MS
+  const newExpires = expires + 12 * 60 * 60 * 1000
+  let renewCalls = 0
+  const harness = createHarness(({ url }) => {
+    if (url.endsWith('/api/mcode/session/renew')) {
+      renewCalls += 1
+      return renewCalls === 1 ? { status: 502, body: 'upstream down' } : { json: { ok: true, token: sessionToken(iat + 6 * 86400), expiresAt: newExpires } }
+    }
+    return url.startsWith('https://oneway.test/my-usage') ? { status: 200, body: USAGE_HTML } : { status: 404 }
+  }, { sessionCookie: sessionJar(token, expires) })
+
+  harness.advance(6 * 24 * 60 * 60 * 1000)
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 1)
+  const failed = await harness.service.snapshot()
+  assert.match(failed.renewalError ?? '', /HTTP 502/u)
+
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 1, '退避期内不应立即重试')
+  harness.advance(60 * 1000)
+  await harness.service.renewIfNeeded()
+  assert.equal(renewCalls, 2)
+  const recovered = await harness.service.snapshot()
+  assert.equal(recovered.renewalError, undefined)
+  assert.equal(recovered.sessionExpiresAt, newExpires)
 })

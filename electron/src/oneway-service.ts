@@ -54,6 +54,17 @@ const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 const REQUEST_TIMEOUT_MS = 20_000
 /** A QR code is reused for this long, then the next `startLogin` issues a fresh one. */
 const LOGIN_TTL_MS = 10 * 60 * 1000
+/** The gateway's stateless session cookie is valid for seven days from its `iat`. */
+export const ONEWAY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+/** Renew when the session has less than a day left, the window OneCode also uses. */
+export const ONEWAY_RENEWAL_WINDOW_MS = 24 * 60 * 60 * 1000
+/** How often the background monitor checks whether renewal is due. */
+const RENEWAL_CHECK_INTERVAL_MS = 60 * 1000
+/** Transient renewal failures retry with this starting delay, doubling up to the cap. */
+const RENEWAL_RETRY_BASE_MS = 60 * 1000
+const RENEWAL_RETRY_MAX_MS = 30 * 60 * 1000
+/** The gateway's session cookie; only this cookie is renewed, the rest of the jar stays put. */
+const SESSION_COOKIE_NAME = 'axonhub_session'
 /** The SSO handshake is a redirect dance; this bounds a loop rather than a slow network. */
 const MAX_REDIRECTS = 10
 /** Log pages cost a full dashboard parse, and a page of logs is requested on every tab switch. */
@@ -235,6 +246,10 @@ export interface UsageSnapshot {
   readonly hourly: readonly UsageChartPoint[]
   readonly daily: readonly UsageChartPoint[]
   readonly reference: UsageReference
+  /** Epoch ms when the gateway session expires; absent when it cannot be determined. */
+  readonly sessionExpiresAt?: number
+  /** Why the latest automatic renewal attempt failed; the session may still be valid until expiry. */
+  readonly renewalError?: string
   /** The base URL and refresh interval currently in effect, for the settings form. */
   readonly settings: { readonly baseUrl: string; readonly refreshSeconds: number }
 }
@@ -308,6 +323,8 @@ export interface UsageServiceOptions {
   /** Injected by tests so cache TTLs, cookie expiry and QR expiry can be moved without sleeping. */
   readonly now?: () => number
   readonly log?: (line: string) => void
+  /** Background renewal is on by default; tests drive {@link UsageService.renewIfNeeded} directly. */
+  readonly autoRenew?: boolean
 }
 
 export interface UsageService {
@@ -324,6 +341,8 @@ export interface UsageService {
   cancelLogin(): void
   /** Drop the session and return the resulting (signed-out) snapshot. */
   logout(): Promise<UsageSnapshot>
+  /** Renew now when the session is inside the renewal window. Never rejects. */
+  renewIfNeeded(): Promise<void>
   /** One page of request logs. Failures come back as an empty page carrying `error`. */
   requests(query?: UsageLogQuery): Promise<UsageLogPage>
   /**
@@ -529,6 +548,54 @@ export class AuthError extends Error {
   }
 }
 
+/**
+ * Read `iat` (seconds) from the stateless session token's payload.
+ *
+ * The token is `base64url(payload).signature`; the gateway signs the payload but does not encrypt
+ * it, and `iat` is the issue time the server uses to enforce the seven-day lifetime. Return `null`
+ * for anything that does not look like a token issued in a plausible time range, so a garbage
+ * value degrades to "expiry unknown" instead of causing an immediate renewal loop.
+ */
+export function parseOnewaySessionIssuedAt(token: string): number | null {
+  const dot = token.lastIndexOf('.')
+  if (dot <= 0) return null
+  try {
+    const payload = JSON.parse(Buffer.from(token.slice(0, dot), 'base64url').toString('utf8')) as unknown
+    if (!isRecord(payload)) return null
+    const iat = payload['iat']
+    if (typeof iat !== 'number' || !Number.isFinite(iat)) return null
+    const issuedAt = iat * 1000
+    // 2020-01-01 and one year of clock skew: anything outside that is not a real issue time.
+    if (issuedAt < 1_577_836_800_000 || issuedAt > Date.now() + 365 * 24 * 60 * 60 * 1000) return null
+    return issuedAt
+  } catch {
+    return null
+  }
+}
+
+/**
+ * When the gateway session expires. The cookie's own expiry wins (login sets Max-Age=604800), then
+ * the token's `iat` plus seven days, matching OneCode. `null` means the expiry is unknown and the
+ * 401 fallback in the normal refresh path is all we can rely on.
+ */
+export function computeOnewaySessionExpiry(input: {
+  readonly token: string
+  readonly cookieExpiresAt?: number | undefined
+  readonly now?: number
+}): number | null {
+  if (typeof input.cookieExpiresAt === 'number' && input.cookieExpiresAt > 0) return input.cookieExpiresAt
+  const issuedAt = parseOnewaySessionIssuedAt(input.token)
+  if (issuedAt === null) return null
+  const now = input.now ?? Date.now()
+  // A token already past its lifetime is expired now, not seven days ago (keeps renewal due).
+  return Math.max(now, issuedAt + ONEWAY_SESSION_TTL_MS)
+}
+
+/** Whether a session with this expiry should be renewed now (less than 24 h remaining). */
+export function isOnewayRenewalDue(expiresAt: number, now: number): boolean {
+  return expiresAt - now <= ONEWAY_RENEWAL_WINDOW_MS
+}
+
 /* ------------------------------------------------------------------ */
 /* Cookie jar                                                          */
 /* ------------------------------------------------------------------ */
@@ -698,6 +765,37 @@ export class CookieJar {
 
   hasFor(requestUrl: string): boolean {
     return this.headerFor(requestUrl) !== ''
+  }
+
+  /**
+   * Find one cookie by URL + name, ignoring its expiry.
+   *
+   * Renewal needs the token even when the jar already considers it expired (a stale cookie can
+   * still be exchanged if the server accepts it); the normal request path still drops it.
+   */
+  cookieFor(requestUrl: string, name: string): CookieRecord | undefined {
+    let url: URL
+    try {
+      url = new URL(requestUrl)
+    } catch {
+      return undefined
+    }
+    const hostname = url.hostname.toLowerCase()
+    const requestPath = url.pathname === '' ? '/' : url.pathname
+    let found: CookieRecord | undefined
+    for (const cookie of this.cookies.values()) {
+      if (cookie.name !== name) continue
+      const domain = cookie.domain.toLowerCase()
+      const hostMatches = domain.startsWith('.')
+        ? hostname.endsWith(domain) || hostname === domain.slice(1)
+        : hostname === domain
+      if (!hostMatches) continue
+      const path = cookie.path === '' ? '/' : cookie.path
+      if (!requestPath.startsWith(path)) continue
+      // Prefer the most specific path, as a browser would.
+      if (found === undefined || path.length > (found.path === '' ? 1 : found.path.length)) found = cookie
+    }
+    return found
   }
 
   serialize(): string {
@@ -978,6 +1076,17 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
   let jar = new CookieJar(now)
   let jarSource = ''
 
+  // Automatic session renewal. OneCode renews its gateway cookie within 24 h of the seven-day
+  // expiry by POSTing /api/mcode/session/renew; the same endpoint accepts this app's cookie even
+  // though it has no device binding, so no deviceId or primary-device takeover is needed here.
+  let renewalError: string | null = null
+  let renewalBlockedToken: string | null = null
+  let renewalNextAttemptAt = 0
+  let renewalBackoffMs = RENEWAL_RETRY_BASE_MS
+  let renewalRunning: Promise<void> | null = null
+  let disposed = false
+  let renewalTimer: ReturnType<typeof setInterval> | null = null
+
   const configOf = (): UsageConfig => {
     const raw = scope.get()
     return {
@@ -1021,6 +1130,14 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
 
   const buildSnapshot = (): UsageSnapshot => {
     const config = configOf()
+    const sessionCookie = jarFor(config).cookieFor(config.baseUrl, SESSION_COOKIE_NAME)
+    const sessionExpiresAt = sessionCookie === undefined
+      ? null
+      : computeOnewaySessionExpiry({
+        token: sessionCookie.value,
+        ...(sessionCookie.expires > 0 ? { cookieExpiresAt: sessionCookie.expires } : {}),
+        now: now(),
+      })
     const data = cache?.data ?? null
     const tokens = data?.tokens ?? {}
     return {
@@ -1041,6 +1158,8 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
       // The window builds its quota rings against this week's usage; a week with no recorded tokens
       // (a fresh quota period, or a plan that only reports monthly) falls back to the month.
       reference: { weekTokens: tokens.week ?? 0, monthTokens: tokens.month ?? 0 },
+      ...(sessionExpiresAt === null ? {} : { sessionExpiresAt }),
+      ...(renewalError === null ? {} : { renewalError }),
       settings: { baseUrl: config.baseUrl, refreshSeconds: config.refreshSeconds },
     }
   }
@@ -1098,6 +1217,119 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
     } finally {
       if (refreshing === started) refreshing = null
     }
+  }
+
+  /**
+   * Renew the stateless gateway cookie shortly before it expires.
+   *
+   * The server returns the replacement token and its new expiry in the JSON body (login sets the
+   * cookie with Max-Age, renewal does not send Set-Cookie), so the token is written back into the
+   * persisted jar ourselves. A 401/403 stops automatic attempts for this token; any other failure
+   * backs off 1 → 2 → 4 … 30 minutes while the existing session keeps working until expiry.
+   */
+  const performRenewal = async (): Promise<void> => {
+    try {
+      const config = configOf()
+      const currentJar = jarFor(config)
+      const cookie = currentJar.cookieFor(config.baseUrl, SESSION_COOKIE_NAME)
+      if (cookie === undefined || cookie.value === '') {
+        renewalError = null
+        renewalBlockedToken = null
+        return
+      }
+      if (renewalBlockedToken !== null && renewalBlockedToken !== cookie.value) {
+        renewalBlockedToken = null
+        renewalError = null
+      }
+      if (renewalBlockedToken === cookie.value) return
+      const expiresAt = computeOnewaySessionExpiry({
+        token: cookie.value,
+        ...(cookie.expires > 0 ? { cookieExpiresAt: cookie.expires } : {}),
+        now: now(),
+      })
+      if (expiresAt === null) return
+      const at = now()
+      if (at >= expiresAt || !isOnewayRenewalDue(expiresAt, at)) {
+        renewalError = null
+        return
+      }
+      if (at < renewalNextAttemptAt) return
+
+      let response: Response
+      try {
+        response = await fetchImpl(`${config.baseUrl}/api/mcode/session/renew`, {
+          method: 'POST',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          headers: { accept: 'application/json', 'user-agent': USER_AGENT, cookie: `${SESSION_COOKIE_NAME}=${cookie.value}` },
+        })
+      } catch (error) {
+        throw new Error(`会话续期请求失败：${messageOf(error)}`)
+      }
+      const text = await response.text()
+      let payload: unknown = null
+      try {
+        payload = text === '' ? null : JSON.parse(text)
+      } catch {
+        payload = null
+      }
+      if (response.status === 401 || response.status === 403) {
+        const code = isRecord(payload) && typeof payload['error'] === 'string' ? payload['error'] : ''
+        renewalBlockedToken = cookie.value
+        renewalError = code === 'renew_expired'
+          ? '会话已达最长有效期，自动续期已停止；请重新扫码登录。'
+          : code === 'not_primary'
+            ? '此账号在其他设备设为主设备，自动续期已停止；请在 OneCode 中设为主设备后重新登录。'
+            : '会话续期被网关拒绝，自动续期已停止；请重新扫码登录。'
+        log(`oneway: 会话自动续期被拒绝（HTTP ${response.status}${code === '' ? '' : ` ${code}`}）：${renewalError}`)
+        return
+      }
+      if (response.status !== 200) throw new Error(`会话续期请求失败：HTTP ${response.status}${text === '' ? '' : ` ${text.slice(0, 120)}`}`)
+      if (!isRecord(payload) || payload['ok'] !== true || typeof payload['token'] !== 'string' || payload['token'] === ''
+        || typeof payload['expiresAt'] !== 'number' || !Number.isFinite(payload['expiresAt'])) {
+        throw new Error('会话续期响应缺少 token 或 expiresAt。')
+      }
+      const nextExpiresAt = payload['expiresAt']
+      if (nextExpiresAt <= expiresAt) throw new Error('会话续期未延长到期时间。')
+      const nextJar = CookieJar.restore(currentJar.serialize(), now)
+      nextJar.set({
+        name: SESSION_COOKIE_NAME,
+        value: payload['token'],
+        domain: cookie.domain,
+        path: cookie.path,
+        expires: nextExpiresAt,
+      })
+      const serialized = nextJar.serialize()
+      await scope.update({ sessionCookie: serialized })
+      jar = nextJar
+      jarSource = serialized
+      renewalError = null
+      renewalNextAttemptAt = 0
+      renewalBackoffMs = RENEWAL_RETRY_BASE_MS
+      // A renewal may rescue a session whose dashboard fetch had already failed with AuthError.
+      lastError = null
+      lastErrorNeedsLogin = false
+      log(`oneway: 会话已自动续期至 ${new Date(nextExpiresAt).toISOString()}。`)
+      await snapshot({ force: true })
+    } catch (error) {
+      renewalError = messageOf(error)
+      renewalNextAttemptAt = now() + renewalBackoffMs
+      renewalBackoffMs = Math.min(RENEWAL_RETRY_MAX_MS, renewalBackoffMs * 2)
+      log(`oneway: 会话自动续期失败，稍后重试：${renewalError}`)
+    }
+  }
+
+  // Never rejects and never runs two renewals at once: the timer may fire while a dashboard poll
+  // is already awaiting the same renewal.
+  const renewIfNeeded = (): Promise<void> => {
+    if (disposed) return Promise.resolve()
+    const running = renewalRunning
+    if (running !== null) return running
+    const started = performRenewal().finally(() => {
+      if (renewalRunning === started) renewalRunning = null
+    })
+    renewalRunning = started
+    return started
   }
 
   /* ------------------------- login flow ------------------------- */
@@ -1289,6 +1521,12 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
       throw new Error(`无法保存登录状态：${messageOf(error)}`)
     }
 
+    // A fresh sign-in supersedes any blocked/errored renewal from the previous session.
+    renewalError = null
+    renewalBlockedToken = null
+    renewalNextAttemptAt = 0
+    renewalBackoffMs = RENEWAL_RETRY_BASE_MS
+
     const verified = await refreshNow()
     if (!verified.loggedIn) {
       // A session the gateway refuses to serve is worse than none: it would keep every later call
@@ -1389,6 +1627,10 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
     lastError = null
     lastErrorNeedsLogin = false
     flow = null
+    renewalError = null
+    renewalBlockedToken = null
+    renewalNextAttemptAt = 0
+    renewalBackoffMs = RENEWAL_RETRY_BASE_MS
     try {
       await scope.update({ sessionCookie: '' })
     } catch (error) {
@@ -1534,6 +1776,18 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
     }
   }
 
+  if (options.autoRenew !== false) {
+    const check = (): void => {
+      void renewIfNeeded().catch((error: unknown) => {
+        log(`oneway: 会话自动续期检查失败：${messageOf(error)}`)
+      })
+    }
+    renewalTimer = setInterval(check, RENEWAL_CHECK_INTERVAL_MS)
+    renewalTimer.unref()
+    // Check once at startup: the app may have been closed across the renewal window.
+    check()
+  }
+
   return {
     snapshot,
     startLogin,
@@ -1542,11 +1796,17 @@ export function createUsageService(options: UsageServiceOptions): UsageService {
       flow = null
     },
     logout,
+    renewIfNeeded,
     requests,
     requestDetail,
     dispose() {
-      // Nothing to cancel: every request carries its own AbortSignal timeout. Dropping the flow is
-      // enough to make a later poll from a closing window report `expired`.
+      // Nothing to cancel for in-flight fetches: every request carries its own AbortSignal timeout.
+      // Stop the renewal monitor and drop the flow so a later poll reports `expired`.
+      disposed = true
+      if (renewalTimer !== null) {
+        clearInterval(renewalTimer)
+        renewalTimer = null
+      }
       flow = null
     },
   }
