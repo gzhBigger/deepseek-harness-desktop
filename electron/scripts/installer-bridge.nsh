@@ -24,6 +24,24 @@
     ; Tauri's update signal: install without any user interaction.
     SetSilent silent
   ${EndIf}
+
+  ; Keep the old uninstaller's temp directory on the same drive as the installation.
+  ; electron-builder's update uninstaller moves the whole previous tree into
+  ; "$PLUGINSDIR\old-install" before deleting it (un.atomicRMDir). When the app is installed
+  ; on D: but %TEMP% is on C:, NSIS Rename copies every file across volumes: a full read and
+  ; write of the ~900 MB installation, then the new installer writes it again. The child
+  ; uninstaller inherits TEMP/TMP from this process, so point both at a sibling directory of
+  ; $INSTDIR (same volume) for the duration of the install. Restored in customInstall.
+  StrCpy $DshTempReady "0"
+  ${GetParent} "$INSTDIR" $DshTempDir
+  StrCpy $DshTempDir "$DshTempDir\DSH Desktop setup temp"
+  ClearErrors
+  CreateDirectory "$DshTempDir"
+  ${If} ${FileExists} "$DshTempDir\*.*"
+    StrCpy $DshTempReady "1"
+    System::Call 'Kernel32::SetEnvironmentVariable(t, t) i ("TEMP", "$DshTempDir")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t, t) i ("TMP", "$DshTempDir")'
+  ${EndIf}
 !macroend
 
 ; The Tauri updater exits its own process before the installer runs, so something must
@@ -74,6 +92,14 @@
 
 !macro customInstall
   ; Runs after installApplicationFiles, so $INSTDIR and the executable are both in place.
+  ; Restore the shell environment and drop the same-volume temp directory before any
+  ; child process (or the launched app) can inherit the redirected TEMP/TMP.
+  ${If} $DshTempReady == "1"
+    System::Call 'Kernel32::SetEnvironmentVariable(t, t) i ("TEMP", "$TEMP")'
+    System::Call 'Kernel32::SetEnvironmentVariable(t, t) i ("TMP", "$TEMP")'
+    RMDir /r "$DshTempDir"
+    StrCpy $DshTempReady "0"
+  ${EndIf}
   !insertmacro DSH_FIREWALL_ADD
   ${GetParameters} $R0
   ${GetOptions} $R0 "/UPDATE" $R1
@@ -107,6 +133,10 @@
 ; no BOM, so non-ASCII would be compiled as mojibake by makensis.
 
 Var DshCommandResult
+!ifndef BUILD_UNINSTALLER
+Var DshTempDir
+Var DshTempReady
+!endif
 Var DshTaskOutput
 Var DshTargetPid
 Var DshPidRunning
