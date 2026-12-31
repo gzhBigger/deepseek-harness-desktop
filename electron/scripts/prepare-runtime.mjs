@@ -60,7 +60,7 @@ function fail(message) {
  * tools) may move into a worktree. Up to 0.2.2-rc.2 the files sidebar and the workspace-files
  * lookup read `header.cwd`, so the shell patched both upstream packages here. Since
  * 0.2.3-alpha the upstream packages resolve it themselves (the sidebar reads
- * `projectionValues`, workspace-files asks `ctx.sandboxPolicy.resolve({ session })`), and the
+ * the `workingDirectory` projection, workspace-files asks `ctx.sandboxPolicy.resolve({ session })`), and the
  * exact-string patches stopped matching — hence a build-time assertion instead of a rewrite.
  *
  * Keep asserting the wiring: a runtime that loses it silently shows the main checkout for a
@@ -68,7 +68,7 @@ function fail(message) {
  */
 function assertEffectiveCwdWiring() {
   const checks = [
-    ['dsh-client-ui-sidebar-files/lib/client.js', 'projectionValues'],
+    ['dsh-client-ui-sidebar-files/lib/client.js', 'useProjection(`workingDirectory`)'],
     ['dsh-api-workspace-files/lib/index.js', 'sandboxPolicy.resolve'],
   ]
   for (const [relativePath, marker] of checks) {
@@ -503,11 +503,23 @@ const files = []
  *  run's copy behind, and counting it made the packaged file count off by one — which
  *  `verify-package.mjs` then refused (`清单声明 N + 1`). */
 const MANIFEST_FILENAME = 'desktop-runtime.json'
+// Runtime-only diagnostics written beside native executables. Smoke runs and verification
+// commands launch the bundled runtime, and the Computer Use helper appends to this file;
+// shipping it would both bloat the ASAR and break verify-package's file-count contract.
+const EPHEMERAL_RUNTIME_FILES = [
+  'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.log',
+]
+for (const file of EPHEMERAL_RUNTIME_FILES) {
+  rmSync(join(output, ...file.split('/')), { force: true })
+}
 const collect = (directory) => {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (entry.isDirectory()) collect(path)
-    else if (entry.isFile() && entry.name !== MANIFEST_FILENAME) files.push(relative(output, path).split(sep).join('/'))
+    else if (entry.isFile()) {
+      const relativePath = relative(output, path).split(sep).join('/')
+      if (entry.name !== MANIFEST_FILENAME && !EPHEMERAL_RUNTIME_FILES.includes(relativePath)) files.push(relativePath)
+    }
   }
 }
 collect(output)

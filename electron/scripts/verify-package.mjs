@@ -159,7 +159,7 @@ for (const fileName of onboardingFiles) {
 const EFFECTIVE_CWD_MARKERS = [
   [
     join('dsh', 'node_modules', '@deepseek-ai', 'dsh-client-ui-sidebar-files', 'lib', 'client.js'),
-    'projectionValues',
+    'useProjection(`workingDirectory`)',
     '文件侧栏没有读取 workingDirectory projection',
   ],
   [
